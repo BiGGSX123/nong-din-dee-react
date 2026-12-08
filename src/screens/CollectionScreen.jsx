@@ -47,7 +47,6 @@ export default function CollectionScreen({ levels, levelStatus, characters = [],
   return (
     <>
       <h1>คลังสะสม</h1>
-      <div className="lede">สมุดสติกเกอร์ของหนู — ผ่านด่านได้สติกเกอร์ดินของจังหวัดนั้น ถ้าได้ 2 ดาวขึ้นไป จะได้สติกเกอร์พืชประจำจังหวัดด้วย</div>
       <div className="album-progress">
         <span>สะสมแล้ว <b>{found}</b>/{total}</span>
         <div className="album-progress-bar"><i style={{ width: `${(found / total) * 100}%` }} /></div>

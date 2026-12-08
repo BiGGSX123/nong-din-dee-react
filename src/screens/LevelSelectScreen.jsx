@@ -15,7 +15,6 @@ export default function LevelSelectScreen({ levels, levelStatus, playOrder, hasH
   // onAnimationIteration below) so it looks like different trucks passing by
   useEffect(() => { if (carRef.current) paintCar(carRef.current); }, []);
   const currentNodeRef = useRef(null);
-  const scrolledOnceRef = useRef(false);
 
   // plays once when this screen is the one showing a freshly-unlocked level —
   // the flag comes from App.jsx's finishLevel() and is cleared straight back
@@ -102,13 +101,36 @@ export default function LevelSelectScreen({ levels, levelStatus, playOrder, hasH
     }
   }, [levels, levelStatus, order]);
 
+  // open centred on the latest level: the one to play next, or — once every
+  // level is cleared — the last one. Re-runs when the target changes (e.g.
+  // progress arriving from the server after the map first drew) and once more
+  // after images settle, since the path's top padding can grow when they load
+  const focusIdx = firstUnlockedIdx >= 0 ? firstUnlockedIdx
+    : [...order].reverse().find((i) => levelStatus[i] && !levelStatus[i].locked) ?? -1;
   useEffect(() => {
-    if (scrolledOnceRef.current) return;
-    if (currentNodeRef.current) {
-      currentNodeRef.current.scrollIntoView({ block: 'center' });
-      scrolledOnceRef.current = true;
-    }
-  }, [firstUnlockedIdx]);
+    const scroller = pathRef.current?.closest('.screen');
+    const center = () => {
+      const node = currentNodeRef.current;
+      if (!node || !scroller) return;
+      const n = node.getBoundingClientRect();
+      const box = scroller.getBoundingClientRect();
+      scroller.scrollTop += n.top + n.height / 2 - (box.top + box.height / 2);
+    };
+    center();
+    // keep it centred while late layout shifts happen, until the player scrolls
+    let userMoved = false;
+    const stop = () => { userMoved = true; };
+    scroller?.addEventListener('wheel', stop, { passive: true });
+    scroller?.addEventListener('touchstart', stop, { passive: true });
+    scroller?.addEventListener('keydown', stop);
+    const timers = [120, 400, 900].map((ms) => setTimeout(() => { if (!userMoved) center(); }, ms));
+    return () => {
+      timers.forEach(clearTimeout);
+      scroller?.removeEventListener('wheel', stop);
+      scroller?.removeEventListener('touchstart', stop);
+      scroller?.removeEventListener('keydown', stop);
+    };
+  }, [focusIdx]);
 
   return (
     <>
@@ -166,7 +188,7 @@ export default function LevelSelectScreen({ levels, levelStatus, playOrder, hasH
                 className={`level-node ${cls}`}
                 tabIndex={st.locked ? -1 : 0}
                 role="button"
-                ref={isCurrent ? currentNodeRef : null}
+                ref={realIdx === focusIdx ? currentNodeRef : null}
                 onClick={() => { if (!st.locked) onSelectLevel(realIdx); }}
                 onKeyDown={(e) => {
                   if ((e.key === 'Enter' || e.key === ' ') && !st.locked) { e.preventDefault(); onSelectLevel(realIdx); }

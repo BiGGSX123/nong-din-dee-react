@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { makeRound, moreQuestions, TF_ROUND_SIZE, TF_LEVELS, TF_LEVEL_IDS, answerPoints, roundPoints } from '../lib/tfQuestions';
 import { playCorrect, playWrong, playHarvestPass, playHarvestFail, playPowerUp } from '../lib/sound';
 import ItemBar from '../components/ItemBar';
@@ -44,6 +44,8 @@ const TITLES = ['สู้ๆ ลองใหม่อีกครั้ง!', '
 // progress. The best round score is kept on this device.
 export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {}, onUseItem }) {
   const [phase, setPhase] = useState('intro'); // intro | play | done
+  // intro → play → done swap the whole view: start each one at the top
+  useLayoutEffect(() => { document.querySelector('.screen')?.scrollTo(0, 0); }, [phase]);
   const [difficulty, setDifficulty] = useState('medium'); // picker selection — always opens on กลาง
   const [runMode, setRunMode] = useState(difficulty); // what's being played: a level id or 'survival'
   const mode = phase === 'intro' ? difficulty : runMode;

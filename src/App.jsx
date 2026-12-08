@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { soilById } from './data/content';
 import { useGameConfig } from './hooks/useGameConfig';
 import { usePlayerSession } from './hooks/usePlayerSession';
@@ -73,6 +73,13 @@ export default function App() {
   }, [levels, playOrder]);
 
   const [screen, setScreen] = useState('level-select');
+  // every screen shares one scroll box (.screen), so without this a new screen
+  // opens wherever the last one was scrolled to. Start each screen at the top —
+  // except the adventure map, which centres itself on the latest level
+  const screenRef = useRef(null);
+  useLayoutEffect(() => {
+    if (screen !== 'level-select' && screenRef.current) screenRef.current.scrollTop = 0;
+  }, [screen]);
   const [focusDaily, setFocusDaily] = useState(false); // collection opened via "ไปรับเลย"
   // 'welcome' -> 'province' (only if logged in with no home province yet) ->
   // 'confirmed' (only after actually saving one) -> null (onboarding done).
@@ -638,7 +645,7 @@ export default function App() {
         onOpenProfile={() => setScreen('profile')}
       />
       {screen === 'level-select' && <div className="map-backdrop" />}
-      <div className={`screen ${screen === 'level-select' ? 'map-screen' : ''}`}>
+      <div ref={screenRef} className={`screen ${screen === 'level-select' ? 'map-screen' : ''}`}>
         <div className="screen-content" key={screen}>{content}</div>
       </div>
       {showNav && <NavBar screen={screen} onNavigate={setScreen} tabs={navTabs} />}
