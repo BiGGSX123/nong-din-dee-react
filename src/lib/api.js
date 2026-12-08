@@ -56,7 +56,8 @@ export function reportClientIssue(stage, error) {
 }
 
 export const api = {
-  getConfig: () => request('/api/admin/config'),
+  // the game can't open without this — ask the browser to fetch it ahead of the art
+  getConfig: () => request('/api/admin/config', { priority: 'high' }),
   getLeaderboard: (limit = 100) => request(`/api/leaderboard?limit=${limit}`),
   getQuizLeaderboard: (mode, limit = 100) => request(`/api/leaderboard/quiz?mode=${mode}&limit=${limit}`),
   getStarLeaderboard: (limit = 100) => request(`/api/leaderboard/stars?limit=${limit}`),
@@ -83,14 +84,7 @@ export const adminApi = {
   updateLevel: (index, data) => request(`/api/admin/levels/${index}`, { method: 'PUT', body: JSON.stringify(data) }),
   addLevel: (province) => request('/api/admin/levels', { method: 'POST', body: JSON.stringify({ province }) }),
   deleteLevel: (index) => request(`/api/admin/levels/${index}`, { method: 'DELETE' }),
-
-  updateCareMethod: (index, text) => request(`/api/admin/care-methods/${index}`, { method: 'PUT', body: JSON.stringify({ text }) }),
-  addCareMethod: () => request('/api/admin/care-methods', { method: 'POST' }),
-  deleteCareMethod: (index) => request(`/api/admin/care-methods/${index}`, { method: 'DELETE' }),
-
-  updateFertilizer: (index, data) => request(`/api/admin/fertilizers/${index}`, { method: 'PUT', body: JSON.stringify(data) }),
-  addFertilizer: () => request('/api/admin/fertilizers', { method: 'POST' }),
-  deleteFertilizer: (index) => request(`/api/admin/fertilizers/${index}`, { method: 'DELETE' }),
-
-  reset: () => request('/api/admin/reset', { method: 'POST' }),
+  addTFQuestion: (data) => request('/api/admin/tf-questions', { method: 'POST', body: JSON.stringify(data) }),
+  updateTFQuestion: (id, data) => request(`/api/admin/tf-questions/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteTFQuestion: (id) => request(`/api/admin/tf-questions/${id}`, { method: 'DELETE' }),
 };

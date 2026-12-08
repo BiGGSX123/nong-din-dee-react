@@ -94,20 +94,21 @@ model AdminLevel {
   index          Int    @id
   province       String
   soilId         String
-  careCorrectIdx Int
-  cropChoices    Json
-  cropCorrectId  String
-  fertOrder      Json
-  fertCorrectIdx Int
+  // the level's 3 quiz questions: [{ q, choices: [3 strings], answer: 0-2 }]
+  // (from the LDD province question sheet; admin-editable)
+  questions      Json    @default("[]")
+  // crop sticker earned with 2+ stars (a CROPS id)
+  cropId         String?
 }
 
-model AdminCareMethod {
-  index Int    @id
-  text  String
-}
+// "ถูก หรือ ผิด?" statements (from LDD's sheet; admin-editable).
+// level: easy | medium | hard — survival draws from all of them
+model AdminTFQuestion {
+  id        Int      @id @default(autoincrement())
+  level     String
+  text      String
+  answer    Boolean
+  createdAt DateTime @default(now())
 
-model AdminFertilizer {
-  index Int    @id
-  label String
-  sub   String
+  @@index([level])
 }

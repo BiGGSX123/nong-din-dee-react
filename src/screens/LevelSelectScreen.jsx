@@ -158,7 +158,8 @@ export default function LevelSelectScreen({ levels, levelStatus, playOrder, hasH
           const side = pos % 2 === 0 ? 'L' : 'R';
           const isCurrent = realIdx === firstUnlockedIdx;
           const cls = [st.locked ? 'locked' : '', st.completed ? 'completed' : '', isCurrent ? 'current' : '', realIdx === justUnlockedIdx ? 'just-unlocked' : ''].filter(Boolean).join(' ');
-          const showCrop = !st.locked && st.completed && st.pickedCropId && st.stars >= 2;
+          // 2+ stars = the province's crop sticker earned → it grows on the bubble (fresh at 3)
+          const bubbleCrop = !st.locked && st.completed && st.stars >= 2 && lvl.cropId ? cropById(lvl.cropId) : null;
           return (
             <div className={`level-node-row ${side}`} key={lvl.id ?? realIdx}>
               <div
@@ -178,13 +179,7 @@ export default function LevelSelectScreen({ levels, levelStatus, playOrder, hasH
                   {st.locked
                     ? <img className="lock-icon" src="/icons/ui/lock.webp" alt="ล็อก" />
                     : <img className="bubble-soil" src={soil.img} alt="" />}
-                  {showCrop && (
-                    <img
-                      className={`bubble-crop ${st.stars === 3 ? 'fresh' : 'wilted'}`}
-                      src={cropById(st.pickedCropId).img}
-                      alt=""
-                    />
-                  )}
+                  {bubbleCrop && <img className={`bubble-crop ${st.stars === 3 ? 'fresh' : 'wilted'}`} src={bubbleCrop.img} alt="" />}
                   {st.completed && (
                     <span className="stars">
                       {[0, 1, 2].map((si) => <StarIcon key={si} filled={si < st.stars} />)}

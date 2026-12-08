@@ -1,14 +1,65 @@
 import { useRef, useState } from 'react';
-import { CROPS, SOIL, cropById, soilById } from '../data/content';
+import { CROPS, SOIL, soilById } from '../data/content';
 import { useConfirmAction } from '../hooks/useConfirmAction';
-import { careIcon, fertIcon } from '../lib/choiceIcons';
 import Dropdown from '../components/Dropdown';
 
 const LETTER = (i) => String.fromCharCode(65 + i);
 
+const EMPTY_Q = () => ({ q: '', choices: ['', '', ''], answer: 0 });
+const clone = (qs) => [0, 1, 2].map((k) => {
+  const q = qs?.[k] || EMPTY_Q();
+  return { q: q.q || '', choices: [0, 1, 2].map((c) => q.choices?.[c] || ''), answer: Number.isInteger(q.answer) ? q.answer : 0 };
+});
+
+// a level's 3 questions (from LDD's sheet), edited as a draft and saved
+// together — the server only accepts a complete set (no empty text)
+function QuestionsEditor({ level, index, onSave }) {
+  const [draft, setDraft] = useState(() => clone(level.questions));
+  const [status, setStatus] = useState(null); // null | 'saving' | 'saved' | 'error'
+  const saved = JSON.stringify(clone(level.questions));
+  const dirty = JSON.stringify(draft) !== saved;
+  const complete = draft.every((q) => q.q.trim() && q.choices.every((c) => c.trim()));
+
+  const patch = (k, fn) => { setStatus(null); setDraft((d) => d.map((q, i) => (i === k ? fn(q) : q))); };
+  const save = () => {
+    setStatus('saving');
+    onSave(index, draft).then(() => setStatus('saved')).catch(() => setStatus('error'));
+  };
+
+  return (
+    <div className="admin-questions">
+      {draft.map((q, k) => (
+        <div className="admin-q" key={k}>
+          <span className="admin-label"><i className="q-num">{k + 1}</i>คำถามข้อ {k + 1}</span>
+          <textarea className="admin-input admin-q-text" rows={2} value={q.q} placeholder="พิมพ์คำถาม" onChange={(e) => { const v = e.target.value; patch(k, (o) => ({ ...o, q: v })); }} />
+          {q.choices.map((c, ci) => (
+            <label className={`admin-q-choice ${q.answer === ci ? 'is-correct' : ''}`} key={ci}>
+              <input type="radio" name={`ans-${level.id}-${k}`} checked={q.answer === ci} onChange={() => patch(k, (o) => ({ ...o, answer: ci }))} aria-label={`ตัวเลือก ${LETTER(ci)} เป็นคำตอบที่ถูก`} />
+              <span className="admin-choice-letter">{LETTER(ci)}</span>
+              <input type="text" className="admin-input" value={c} placeholder={`ตัวเลือก ${LETTER(ci)}`} onChange={(e) => { const v = e.target.value; patch(k, (o) => ({ ...o, choices: o.choices.map((x, j) => (j === ci ? v : x)) })); }} />
+              {q.answer === ci && <span className="admin-correct-tag" title="คำตอบที่ถูก">✓</span>}
+            </label>
+          ))}
+        </div>
+      ))}
+      <div className="admin-q-actions">
+        <span className={`admin-q-status ${status || ''}`}>
+          {status === 'saving' ? 'กำลังบันทึก...'
+            : status === 'saved' ? 'บันทึกแล้ว ✓'
+              : status === 'error' ? 'บันทึกไม่สำเร็จ ลองใหม่'
+                : !complete ? 'กรอกคำถามและตัวเลือกให้ครบทุกช่อง'
+                  : dirty ? 'ยังไม่ได้บันทึก' : 'ในเกมผู้เล่นจะเห็นตัวเลือกสลับลำดับ'}
+        </span>
+        <button type="button" className="admin-add-btn" disabled={!dirty || !complete || status === 'saving'} onClick={save}>บันทึกคำถาม</button>
+        {dirty && <button type="button" className="admin-q-undo" onClick={() => { setDraft(clone(level.questions)); setStatus(null); }}>ยกเลิก</button>}
+      </div>
+    </div>
+  );
+}
+
 function AdminLevelRow({
-  level, index, isExpanded, isLast, careMethods, fertilizers,
-  onToggle, onFieldChange, onCropChoiceChange, onDelete,
+  level, index, isExpanded, isLast,
+  onToggle, onFieldChange, onSaveQuestions, onDelete,
   confirmKey, onConfirmDelete, rowRef,
 }) {
   const soil = soilById(level.soilId);
@@ -17,12 +68,6 @@ function AdminLevelRow({
 
   const soilOptions = SOIL.map((s) => ({ value: s.id, label: s.nameTh, img: s.img }));
   const cropOptions = CROPS.map((c) => ({ value: c.id, label: c.nameTh, img: c.img }));
-  const careOptions = careMethods.map((m, ci) => ({ value: ci, label: `${LETTER(ci)}. ${m}`, img: careIcon(m) || undefined }));
-  const fertOptions = fertilizers.map((f, fi) => ({ value: fi, label: f.label, img: fertIcon(f) || undefined }));
-  const correctCropOptions = level.cropChoices.map((cid) => {
-    const c = cropById(cid);
-    return { value: cid, label: c ? c.nameTh : cid, img: c?.img };
-  });
 
   return (
     <div className={`admin-level-card ${isExpanded ? 'open' : ''}`} ref={rowRef}>
@@ -51,40 +96,11 @@ function AdminLevelRow({
           </div>
 
           <div className="admin-field">
-            <span className="admin-label"><i className="q-num">1</i>วิธีดูแลดินที่ถูกต้อง</span>
-            <Dropdown className="admin-dd" value={level.careCorrectIdx} options={careOptions} onChange={(v) => onFieldChange(index, 'careCorrectIdx', v)} ariaLabel="วิธีดูแลดินที่ถูกต้อง" />
+            <span className="admin-label">สติกเกอร์พืช (ได้เมื่อได้ 2 ดาวขึ้นไป)</span>
+            <Dropdown className="admin-dd" value={level.cropId} options={cropOptions} onChange={(v) => onFieldChange(index, 'cropId', v)} searchable searchPlaceholder="ค้นหาพืช..." emptyText="ไม่พบพืชนี้" ariaLabel="สติกเกอร์พืช" />
           </div>
 
-          <div className="admin-field">
-            <span className="admin-label"><i className="q-num">2</i>ตัวเลือกพืช 4 ช่อง</span>
-            <div className="admin-crop-grid">
-              {[0, 1, 2, 3].map((ci) => (
-                <div className="admin-crop-choice" key={ci}>
-                  <span className="admin-choice-letter">{LETTER(ci)}</span>
-                  <Dropdown
-                    className={`admin-dd ${level.cropChoices[ci] === level.cropCorrectId ? 'is-correct' : ''}`}
-                    value={level.cropChoices[ci]}
-                    options={cropOptions}
-                    onChange={(v) => onCropChoiceChange(index, ci, v)}
-                    searchable
-                    searchPlaceholder="ค้นหาพืช..."
-                    emptyText="ไม่พบพืชนี้"
-                    ariaLabel={`ตัวเลือกพืช ${LETTER(ci)}`}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="admin-field">
-            <span className="admin-label"><span className="admin-correct-tag">✓</span>พืชที่ถูกต้อง</span>
-            <Dropdown className="admin-dd is-correct" value={level.cropCorrectId} options={correctCropOptions} onChange={(v) => onFieldChange(index, 'cropCorrectId', v)} ariaLabel="พืชที่ถูกต้อง" />
-          </div>
-
-          <div className="admin-field">
-            <span className="admin-label"><i className="q-num">3</i>ปุ๋ยที่ถูกต้อง</span>
-            <Dropdown className="admin-dd" value={level.fertCorrectIdx} options={fertOptions} onChange={(v) => onFieldChange(index, 'fertCorrectIdx', v)} ariaLabel="ปุ๋ยที่ถูกต้อง" />
-          </div>
+          <QuestionsEditor key={level.id} level={level} index={index} onSave={onSaveQuestions} />
 
           {isLast
             ? (
@@ -103,12 +119,196 @@ function AdminLevelRow({
   );
 }
 
+const TF_TABS = [
+  { id: 'easy', label: 'ง่าย', img: '/icons/level/easy.webp' },
+  { id: 'medium', label: 'กลาง', img: '/icons/level/medium.webp' },
+  { id: 'hard', label: 'ยาก', img: '/icons/level/hard.webp' },
+];
+const TF_MIN = 10; // a round asks 10 — the server refuses to go below this
+
+// ถูก / ผิด switch for one statement's answer
+function AnswerToggle({ value, onChange }) {
+  return (
+    <span className="tf-ans-toggle" role="radiogroup" aria-label="คำตอบ">
+      <button type="button" role="radio" aria-checked={value === true} className={`yes ${value === true ? 'on' : ''}`} onClick={() => onChange(true)}>✓ ถูก</button>
+      <button type="button" role="radio" aria-checked={value === false} className={`no ${value === false ? 'on' : ''}`} onClick={() => onChange(false)}>✗ ผิด</button>
+    </span>
+  );
+}
+
+const AnswerPill = ({ value }) => <span className={`tf-ans-pill ${value ? 'yes' : 'no'}`}>{value ? '✓ ถูก' : '✗ ผิด'}</span>;
+const PencilIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /><path d="M13.5 6.5l4 4" stroke="currentColor" strokeWidth="2.2" /></svg>
+);
+
+// one statement: a tidy read-only row; tap it to edit in place
+function TFRow({ q, n, editing, canDelete, onEdit, onClose, onUpdate, onDelete, confirmKey, onConfirm }) {
+  const [text, setText] = useState(q.text);
+  const [answer, setAnswer] = useState(q.answer);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const dirty = text.trim() !== q.text || answer !== q.answer;
+  const delKey = `tf-${q.id}`;
+  const close = () => { setText(q.text); setAnswer(q.answer); setError(false); onClose(); };
+  const save = () => {
+    setBusy(true); setError(false);
+    onUpdate(q.id, { text, answer }).then(() => onClose(q.id)).catch(() => setError(true)).finally(() => setBusy(false));
+  };
+
+  if (!editing) {
+    return (
+      <button type="button" className="tf-row" onClick={onEdit}>
+        <span className="tf-row-num">{n}</span>
+        <span className="tf-row-text">{q.text}</span>
+        <span className="tf-row-side">
+          <AnswerPill value={q.answer} />
+          <span className="tf-row-edit" aria-hidden="true"><PencilIcon /></span>
+        </span>
+      </button>
+    );
+  }
+  return (
+    <div className="tf-row editing">
+      <span className="tf-row-num">{n}</span>
+      <div className="tf-row-form">
+        <textarea className="admin-input" rows={3} value={text} autoFocus onChange={(e) => { setText(e.target.value); setError(false); }} aria-label={`ข้อความข้อ ${n}`} />
+        <div className="tf-row-line">
+          <span className="tf-row-label">คำตอบ</span>
+          <AnswerToggle value={answer} onChange={(v) => { setAnswer(v); setError(false); }} />
+        </div>
+        {error && <div className="tf-row-error">บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง</div>}
+        <div className="tf-row-buttons">
+          {canDelete && (
+            <button type="button" className={`tf-del ${confirmKey === delKey ? 'confirming' : ''}`} onClick={() => onConfirm(delKey, () => onDelete(q.id))}>
+              {confirmKey === delKey ? 'กดอีกครั้งเพื่อลบ' : 'ลบข้อนี้'}
+            </button>
+          )}
+          <span className="tf-row-spacer" />
+          <button type="button" className="tf-cancel" onClick={close}>ยกเลิก</button>
+          <button type="button" className="admin-add-btn" disabled={!dirty || !text.trim() || busy} onClick={save}>{busy ? 'กำลังบันทึก...' : 'บันทึก'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// the "ถูก หรือ ผิด?" bank, one difficulty at a time
+function TFEditor({ bank, onAdd, onUpdate, onDelete }) {
+  const [level, setLevel] = useState('easy');
+  const [filter, setFilter] = useState('all'); // all | true | false
+  const [query, setQuery] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [savedId, setSavedId] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [newText, setNewText] = useState('');
+  const [newAnswer, setNewAnswer] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [confirmKey, triggerConfirm] = useConfirmAction();
+
+  const list = bank?.[level] || [];
+  const total = (bank?.easy?.length || 0) + (bank?.medium?.length || 0) + (bank?.hard?.length || 0);
+  const trueCount = list.filter((q) => q.answer).length;
+  const falseCount = list.length - trueCount;
+  const truePct = list.length ? Math.round((trueCount / list.length) * 100) : 0;
+  const lopsided = list.length >= 10 && (truePct >= 70 || truePct <= 30);
+  const needle = query.trim();
+  const shown = list
+    .map((q, i) => ({ q, n: i + 1 }))
+    .filter(({ q }) => (filter === 'all' || String(q.answer) === filter) && (!needle || q.text.includes(needle)));
+  const levelLabel = TF_TABS.find((t) => t.id === level).label;
+
+  const switchLevel = (id) => { setLevel(id); setEditingId(null); setAdding(false); };
+  const add = () => {
+    setBusy(true);
+    onAdd(level, newText, newAnswer)
+      .then(() => { setNewText(''); setAdding(false); })
+      .catch(() => {})
+      .finally(() => setBusy(false));
+  };
+  const closeRow = (id) => { setEditingId(null); if (id) { setSavedId(id); setTimeout(() => setSavedId(null), 1600); } };
+
+  return (
+    <section className="admin-card tf-editor">
+      <h3 className="admin-card-title"><span className="tf-mini" aria-hidden="true"><b>✓</b><b>✗</b></span>คำถาม ถูก หรือ ผิด <span className="admin-count">{total}</span></h3>
+
+      <div className="tf-admin-tabs" role="tablist">
+        {TF_TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={level === t.id} className={level === t.id ? 'on' : ''} onClick={() => switchLevel(t.id)}>
+            <img src={t.img} alt="" />{t.label}<small>{bank?.[t.id]?.length || 0}</small>
+          </button>
+        ))}
+      </div>
+
+      <div className="tf-balance">
+        <div className="tf-balance-bar" aria-hidden="true">
+          <span className="yes" style={{ width: `${truePct}%` }} />
+          <span className="no" style={{ width: `${100 - truePct}%` }} />
+        </div>
+        <div className="tf-balance-legend">
+          <span className="yes">✓ ถูก {trueCount}</span>
+          <span className="no">✗ ผิด {falseCount}</span>
+        </div>
+        {lopsided && (
+          <p className="tf-balance-tip">
+            คำตอบเอียงไปทาง “{truePct >= 70 ? 'ถูก' : 'ผิด'}” มาก ผู้เล่นเดาได้ง่าย ลองเพิ่มข้อที่คำตอบเป็น “{truePct >= 70 ? 'ผิด' : 'ถูก'}”
+          </p>
+        )}
+      </div>
+
+      {adding ? (
+        <div className="tf-add-form">
+          <span className="tf-add-title">เพิ่มคำถามในระดับ{levelLabel}</span>
+          <textarea className="admin-input" rows={3} value={newText} autoFocus placeholder="พิมพ์ข้อความ เช่น ดินเหนียวอุ้มน้ำได้ดีกว่าดินทราย" onChange={(e) => setNewText(e.target.value)} />
+          <div className="tf-row-line">
+            <span className="tf-row-label">คำตอบ</span>
+            <AnswerToggle value={newAnswer} onChange={setNewAnswer} />
+          </div>
+          <div className="tf-row-buttons">
+            <span className="tf-row-spacer" />
+            <button type="button" className="tf-cancel" onClick={() => { setAdding(false); setNewText(''); }}>ยกเลิก</button>
+            <button type="button" className="admin-add-btn" disabled={!newText.trim() || busy} onClick={add}>{busy ? 'กำลังเพิ่ม...' : 'เพิ่มคำถาม'}</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="tf-add-open" onClick={() => { setAdding(true); setEditingId(null); }}>
+          <span>+</span>เพิ่มคำถามในระดับ{levelLabel}
+        </button>
+      )}
+
+      <div className="tf-toolbar">
+        <label className="tf-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.6" /><path d="M15.5 15.5 L20.5 20.5" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" /></svg>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ค้นหาข้อความ" aria-label="ค้นหาคำถาม" />
+        </label>
+        <div className="tf-filter" role="group" aria-label="กรองคำตอบ">
+          {[['all', 'ทั้งหมด'], ['true', 'ถูก'], ['false', 'ผิด']].map(([id, label]) => (
+            <button key={id} type="button" className={`${id} ${filter === id ? 'on' : ''}`} onClick={() => setFilter(id)}>{label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tf-list">
+        {shown.length === 0 && <div className="admin-empty">ไม่พบคำถามที่ตรงกับเงื่อนไข</div>}
+        {shown.map(({ q, n }) => (
+          <div key={q.id} className={savedId === q.id ? 'tf-just-saved' : ''}>
+            <TFRow
+              key={`${q.id}-${q.text}-${q.answer}-${editingId === q.id}`}
+              q={q} n={n} editing={editingId === q.id} canDelete={list.length > TF_MIN}
+              onEdit={() => { setEditingId(q.id); setAdding(false); }} onClose={closeRow}
+              onUpdate={onUpdate} onDelete={onDelete} confirmKey={confirmKey} onConfirm={triggerConfirm}
+            />
+          </div>
+        ))}
+      </div>
+      <p className="tf-admin-foot">แต่ละระดับต้องมีอย่างน้อย {TF_MIN} ข้อ (เกมถามรอบละ 10 ข้อ) · ที่แก้จะขึ้นในเกมทันที</p>
+    </section>
+  );
+}
+
 export default function AdminScreen({
-  levels, careMethods, fertilizers,
-  onUpdateLevel, onUpdateLevelCropChoice, onDeleteLevel, onAddLevel,
-  onUpdateCareMethod, onDeleteCareMethod, onAddCareMethod,
-  onUpdateFertLabel, onUpdateFertSub, onDeleteFertilizer, onAddFertilizer,
-  onReset,
+  levels,
+  onUpdateLevel, onUpdateLevelQuestions, onDeleteLevel, onAddLevel,
+  tfBank, onAddTFQuestion, onUpdateTFQuestion, onDeleteTFQuestion,
   isAdmin,
 }) {
   const [expandedLevel, setExpandedLevel] = useState(null);
@@ -159,8 +359,7 @@ export default function AdminScreen({
         </div>
         <div className="admin-stats">
           <span><b>{levels.length}</b>ด่าน</span>
-          <span><b>{careMethods.length}</b>วิธีดูแลดิน</span>
-          <span><b>{fertilizers.length}</b>ปุ๋ย</span>
+          <span><b>{levels.length * 3}</b>คำถาม</span>
         </div>
       </section>
 
@@ -191,11 +390,9 @@ export default function AdminScreen({
               index={i}
               isExpanded={expandedLevel === i}
               isLast={i === levels.length - 1}
-              careMethods={careMethods}
-              fertilizers={fertilizers}
               onToggle={toggle}
               onFieldChange={onUpdateLevel}
-              onCropChoiceChange={onUpdateLevelCropChoice}
+              onSaveQuestions={onUpdateLevelQuestions}
               onDelete={onDeleteLevel}
               confirmKey={confirmKey}
               onConfirmDelete={triggerConfirm}
@@ -206,69 +403,7 @@ export default function AdminScreen({
         </div>
       </section>
 
-      <section className="admin-card">
-        <h3 className="admin-card-title"><img src="/icons/ui/sprout.webp" alt="" />ตัวเลือกวิธีดูแลดิน <span className="admin-count">{careMethods.length}</span></h3>
-        <div className="admin-option-list">
-          {careMethods.map((m, i) => {
-            const isLast = i === careMethods.length - 1 && careMethods.length > 1;
-            const key = 'care-' + i;
-            const isArmed = confirmKey === key;
-            const ic = careIcon(m);
-            return (
-              <div className="admin-option" key={i}>
-                <span className="admin-choice-letter">{LETTER(i)}</span>
-                <span className="admin-option-icon">{ic ? <img src={ic} alt="" /> : null}</span>
-                <input type="text" className="admin-input" value={m} onChange={(e) => onUpdateCareMethod(i, e.target.value)} />
-                {isLast && (
-                  <button type="button" className={`admin-danger-btn small ${isArmed ? 'confirming' : ''}`} onClick={() => triggerConfirm(key, () => onDeleteCareMethod(i))}>
-                    {isArmed ? 'แน่ใจ?' : 'ลบ'}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <button className="admin-add-btn wide" type="button" onClick={onAddCareMethod}>+ เพิ่มตัวเลือก</button>
-      </section>
-
-      <section className="admin-card">
-        <h3 className="admin-card-title"><img src="/icons/fert/npk.webp" alt="" />ตัวเลือกปุ๋ย <span className="admin-count">{fertilizers.length}</span></h3>
-        <div className="admin-option-list">
-          {fertilizers.map((f, i) => {
-            const isLast = i === fertilizers.length - 1 && fertilizers.length > 1;
-            const key = 'fert-' + i;
-            const isArmed = confirmKey === key;
-            const ic = fertIcon(f);
-            return (
-              <div className="admin-option fert" key={i}>
-                <span className="admin-option-icon">{ic ? <img src={ic} alt="" /> : null}</span>
-                <div className="admin-fert-fields">
-                  <input type="text" className="admin-input" placeholder="ชื่อปุ๋ย" value={f.label} onChange={(e) => onUpdateFertLabel(i, e.target.value)} />
-                  <input type="text" className="admin-input sub" placeholder="คำอธิบาย" value={f.sub} onChange={(e) => onUpdateFertSub(i, e.target.value)} />
-                </div>
-                {isLast && (
-                  <button type="button" className={`admin-danger-btn small ${isArmed ? 'confirming' : ''}`} onClick={() => triggerConfirm(key, () => onDeleteFertilizer(i))}>
-                    {isArmed ? 'แน่ใจ?' : 'ลบ'}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <button className="admin-add-btn wide" type="button" onClick={onAddFertilizer}>+ เพิ่มตัวเลือกปุ๋ย</button>
-      </section>
-
-      <section className="admin-card danger">
-        <h3 className="admin-card-title">โซนอันตราย</h3>
-        <p className="admin-danger-note">รีเซ็ตด่าน วิธีดูแลดิน และปุ๋ยทั้งหมดกลับเป็นค่าเริ่มต้น (ความคืบหน้าของผู้เล่นไม่หาย)</p>
-        <button
-          type="button"
-          className={`admin-danger-btn ${confirmKey === 'reset' ? 'confirming' : ''}`}
-          onClick={() => triggerConfirm('reset', onReset)}
-        >
-          {confirmKey === 'reset' ? 'แน่ใจนะ? กดอีกครั้งเพื่อรีเซ็ตทั้งหมด' : '↺ รีเซ็ตเป็นค่าเริ่มต้นทั้งหมด'}
-        </button>
-      </section>
+      <TFEditor bank={tfBank} onAdd={onAddTFQuestion} onUpdate={onUpdateTFQuestion} onDelete={onDeleteTFQuestion} />
     </div>
   );
 }

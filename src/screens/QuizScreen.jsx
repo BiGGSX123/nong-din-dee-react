@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cropById } from '../data/content';
-import { getSuitabilityTier, CROP_FERT_CORRECT } from '../data/knowledge';
 import { playCorrect, playWrong, playPowerUp } from '../lib/sound';
 import ItemBar from '../components/ItemBar';
-import { careIcon, fertIcon } from '../lib/choiceIcons';
 import { TIME_BONUS_MS } from '../data/shopItems';
 
 const QUIZ_TIME_MS = 30000; // 30s per question on map levels
 
-export default function QuizScreen({ level, levelNumber, soil, step, pickedCropId, careMethods, fertilizers, onStepComplete, onBack, inventory = {}, onUseItem }) {
+// adventure level: the province's 3 questions from LDD's question sheet
+// (level.questions = [{ q, choices: [3], answer }]), one per step
+export default function QuizScreen({ level, levelNumber, soil, step, correctSoFar = 0, onStepComplete, onBack, inventory = {}, onUseItem }) {
   const [answeredIdx, setAnsweredIdx] = useState(null);
   const [correct, setCorrect] = useState(null);
   const [timedOut, setTimedOut] = useState(false);
@@ -33,12 +33,22 @@ export default function QuizScreen({ level, levelNumber, soil, step, pickedCropI
   const rafRef = useRef(null);
   const tickRef = useRef(null);
 
-  const stageRef = useRef(null);
-  const islandRef = useRef(null);
-  const cropImgRef = useRef(null);
-
-  const kind = step === 0 ? 'care' : step === 1 ? 'crop' : 'fert';
-  const picked = pickedCropId ? cropById(pickedCropId) : null;
+  // the 3 questions come in a fresh random order every attempt (this screen
+  // remounts for each play), e.g. the sheet's question 3 may be asked first
+  const [qOrder] = useState(() => {
+    const a = [0, 1, 2];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  });
+  const question = level.questions?.[qOrder[step]];
+  // choices in a fresh random order for each question (original indices kept
+  // so the answer check never depends on the display order)
+  const order = useMemo(() => {
+    const n = question?.choices?.length ?? 0;
+    const a = Array.from({ length: n }, (_, i) => i);
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }, [level.id, step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const answered = answeredIdx !== null;
 
@@ -67,7 +77,7 @@ export default function QuizScreen({ level, levelNumber, soil, step, pickedCropI
     if (warnIn > 0) warnRef.current = setTimeout(() => setTimerClass('warn'), warnIn);
     if (dangerIn > 0) dangerRef.current = setTimeout(() => setTimerClass('danger'), dangerIn);
     // eslint-disable-next-line no-use-before-define
-    timeoutRef.current = setTimeout(() => handleAnswer(-1, null, true), ms);
+    timeoutRef.current = setTimeout(() => handleAnswer(-1, true), ms);
     setSecondsLeft(Math.ceil(ms / 1000));
     tickRef.current = setInterval(() => {
       setSecondsLeft(Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000)));
@@ -88,27 +98,12 @@ export default function QuizScreen({ level, levelNumber, soil, step, pickedCropI
 
   useEffect(() => () => clearTimeout(advanceRef.current), []);
 
-  function handleAnswer(idx, extra, wasTimedOut) {
+  // idx = the choice's ORIGINAL index (-1 on timeout)
+  function handleAnswer(idx, wasTimedOut) {
     clearTimers();
     setBarAnimating(false);
 
-    let isCorrect = false;
-    if (!wasTimedOut) {
-      if (kind === 'care') isCorrect = idx === level.careCorrectIdx;
-      else if (kind === 'crop') {
-        // accept any choice rated at least "moderate" fit for this soil, not
-        // just the level's one stored answer — a real moderate-fit crop is a
-        // genuinely acceptable answer, not a wrong one, and the flat bar (vs.
-        // matching the stored answer's own tier) is what lets crops whose
-        // best soil isn't in the game (e.g. only loam) still count correct
-        // wherever the real data says they're at least moderately suited
-        isCorrect = getSuitabilityTier(extra, soil.id) >= 1;
-      }
-      else if (kind === 'fert') {
-        const fertCorrectIdx = picked ? CROP_FERT_CORRECT[picked.id] : level.fertCorrectIdx;
-        isCorrect = extra === fertCorrectIdx;
-      }
-    }
+    const isCorrect = !wasTimedOut && idx === question?.answer;
     setAnsweredIdx(idx);
     setCorrect(isCorrect);
     setTimedOut(wasTimedOut);
@@ -116,18 +111,14 @@ export default function QuizScreen({ level, levelNumber, soil, step, pickedCropI
 
     const usedMs = Date.now() - startedAtRef.current; // answer time, before the feedback pause
     advanceRef.current = setTimeout(() => {
-      onStepComplete(kind, isCorrect, extra, usedMs);
+      onStepComplete(isCorrect, usedMs);
     }, 1100);
   }
 
-  const fertCorrect = picked ? CROP_FERT_CORRECT[picked.id] : level.fertCorrectIdx;
-
-  // hide ⌈half⌉ of this step's wrong choices (never a right one)
+  // hide ⌈half⌉ of this question's wrong choices (never the right one) —
+  // with 3 choices that's 1 of the 2 wrong ones
   function fiftyFifty() {
-    let wrong;
-    if (kind === 'care') wrong = careMethods.map((_, i) => i).filter((i) => i !== level.careCorrectIdx);
-    else if (kind === 'crop') wrong = level.cropChoices.filter((id) => getSuitabilityTier(id, soil.id) < 1);
-    else wrong = fertilizers.map((_, i) => i).filter((i) => i !== fertCorrect);
+    const wrong = (question?.choices || []).map((_, i) => i).filter((i) => i !== question.answer);
     const shuffled = [...wrong].sort(() => Math.random() - 0.5);
     setEliminated(shuffled.slice(0, Math.ceil(wrong.length / 2)));
   }
@@ -145,31 +136,11 @@ export default function QuizScreen({ level, levelNumber, soil, step, pickedCropI
     });
   }
 
-  // resize the stage so the crop art never overlaps or leaves a gap, measured not fixed
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const island = islandRef.current;
-    const crop = cropImgRef.current;
-    const cropBottom = 148;
-    const topPad = 24;
-    const recalc = () => {
-      const islandH = island ? island.getBoundingClientRect().height : 0;
-      const needed = crop ? cropBottom + crop.offsetHeight + topPad : islandH + topPad;
-      stage.style.height = Math.max(220, Math.min(420, needed)) + 'px';
-    };
-    recalc();
-    const onLoad = () => recalc();
-    if (island && !island.complete) island.addEventListener('load', onLoad, { once: true });
-    if (crop && !crop.complete) crop.addEventListener('load', onLoad, { once: true });
-    return () => {
-      if (island) island.removeEventListener('load', onLoad);
-      if (crop) crop.removeEventListener('load', onLoad);
-    };
-  }, [picked, soil]);
-
-
   const danger = !answered && secondsLeft <= 3;
+  // reaching 2 correct answers (2 stars) makes the province's crop sprout on
+  // the island right away — counts the answer just given, before the step moves on
+  const correctNow = correctSoFar + (answered && correct ? 1 : 0);
+  const crop = correctNow >= 2 && level.cropId ? cropById(level.cropId) : null;
   return (
     <section className="tf-show quiz-show">
       <div className="tf-spot" aria-hidden="true" />
@@ -195,14 +166,13 @@ export default function QuizScreen({ level, levelNumber, soil, step, pickedCropI
       </div>
       <ItemBar mode="map" inventory={inventory} active={{ double: boostOn }} blocked={answered} onUse={applyItem} />
       <div className="quiz-stage-wrap">
-        <div className="quiz-stage" ref={stageRef}>
-          <img className="island" ref={islandRef} src={soil.img} alt="" />
-          {picked && <img className="crop-img" ref={cropImgRef} src={picked.img} alt="" />}
+        <div className={`quiz-stage ${crop ? 'has-crop' : ''}`}>
+          <img className="island" src={soil.img} alt="" />
+          {crop && <img className={`crop-img ${correctNow >= 3 ? 'fresh' : ''}`} src={crop.img} alt="" />}
         </div>
         <div className="quiz-stage-label">
-          {picked
-            ? <>กำลังปลูก <b>{picked.nameTh}</b> บน{soil.nameTh}</>
-            : <><b>{soil.nameTh}</b></>}
+          {/* soil name left out on purpose — it's often question 3's answer */}
+          <b>{level.province === 'กรุงเทพมหานคร' ? level.province : `จังหวัด${level.province}`}</b>
         </div>
       </div>
       <div className={`q-card ${answered ? (correct ? 'is-correct' : 'is-wrong') : ''}`}>
@@ -215,83 +185,32 @@ export default function QuizScreen({ level, levelNumber, soil, step, pickedCropI
             {correct && <span className="tf-plus" aria-hidden="true">+1</span>}
           </>
         )}
-        {kind === 'care' && (
+        {question ? (
           <>
-            <h2>ควรดูแลดินชุดนี้ด้วยวิธีใด?</h2>
-            <div className="choices-8">
-              {careMethods.map((m, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className={`choice-btn ${answered && i === answeredIdx ? (correct ? 'correct' : 'wrong') : ''} ${eliminated.includes(i) ? 'eliminated' : ''}`}
-                  disabled={answered || eliminated.includes(i)}
-                  onClick={() => handleAnswer(i, null, false)}
-                >
-                  {/* letter rides on the icon's corner so the text gets the full width */}
-                  <span className="choice-badge">
-                    {careIcon(m) && <img className="choice-icon" src={careIcon(m)} alt="" />}
-                    <span className="letter">{String.fromCharCode(65 + i)}</span>
-                  </span>
-                  <span className="choice-text">{m}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        {kind === 'crop' && (
-          <>
-            <h2>ควรปลูกพืชใดในแปลงนี้?</h2>
-            <div className="choices-4">
-              {level.cropChoices.map((cropId, i) => {
-                const c = cropById(cropId);
-                if (!c) return null;
+            <h2>{question.q}</h2>
+            <div className="choices-3">
+              {order.map((ci, pos) => {
+                const state = answered && ci === answeredIdx ? (correct ? 'correct' : 'wrong')
+                  // a miss (or timeout) reveals the right answer so the player learns it
+                  : answered && !correct && ci === question.answer ? 'reveal' : '';
                 return (
                   <button
-                    key={cropId}
+                    key={ci}
                     type="button"
-                    className={`crop-choice ${answered && i === answeredIdx ? (correct ? 'correct' : 'wrong') : ''} ${eliminated.includes(cropId) ? 'eliminated' : ''}`}
-                    disabled={answered || eliminated.includes(cropId)}
-                    onClick={() => handleAnswer(i, cropId, false)}
+                    className={`choice-btn ${state} ${eliminated.includes(ci) ? 'eliminated' : ''}`}
+                    disabled={answered || eliminated.includes(ci)}
+                    onClick={() => handleAnswer(ci, false)}
                   >
-                    <span className="sticker-frame"><img src={c.img} alt="" /></span>
-                    <div className="name">{String.fromCharCode(65 + i)}. {c.nameTh}</div>
+                    <span className="letter">{String.fromCharCode(65 + pos)}</span>
+                    <span className="choice-text">{question.choices[ci]}</span>
                   </button>
                 );
               })}
             </div>
           </>
+        ) : (
+          <h2>ด่านนี้ยังไม่มีคำถาม</h2>
         )}
-        {kind === 'fert' && (() => {
-          const fertOrder = level.fertOrder.slice();
-          for (let idx = 0; idx < fertilizers.length; idx++) {
-            if (!fertOrder.includes(idx)) fertOrder.push(idx);
-          }
-          const correctCrop = picked || cropById(level.cropCorrectId);
-          return (
-            <>
-              <h2>ควรใส่ปุ๋ยชนิดใดให้ {correctCrop ? correctCrop.nameTh : ''}?</h2>
-              {fertOrder.map((fertIdx, i) => {
-                const f = fertilizers[fertIdx];
-                if (!f) return null;
-                return (
-                  <button
-                    key={fertIdx}
-                    type="button"
-                    className={`fert-choice-btn ${answered && i === answeredIdx ? (correct ? 'correct' : 'wrong') : ''} ${eliminated.includes(fertIdx) ? 'eliminated' : ''}`}
-                    disabled={answered || eliminated.includes(fertIdx)}
-                    onClick={() => handleAnswer(i, fertIdx, false)}
-                  >
-                    <span className="letter" style={{ display: 'inline-block', width: 16, height: 16, borderRadius: '50%', background: 'var(--soil-mid)', color: 'var(--cream)', fontSize: 9, textAlign: 'center', lineHeight: '16px', marginRight: 6 }}>
-                      {String.fromCharCode(65 + i)}
-                    </span>
-                    {fertIcon(f) && <img className="choice-icon" src={fertIcon(f)} alt="" />}
-                    <span className="choice-text">{f.label} <span style={{ opacity: 0.65, fontWeight: 500 }}>— {f.sub}</span></span>
-                  </button>
-                );
-              })}
-            </>
-          );
-        })()}
       </div>
     </section>
   );

@@ -114,9 +114,12 @@ export default function ProfileScreen({ player, isLoggedIn, points, levels, leve
     { key: 'chars', icon: <img src="/icons/ui/basket.webp" alt="" />, value: characters.length, label: 'ตัวละครพิเศษ' },
   ];
 
+  const isAdmin = player?.role === 'admin';
+
   return (
     <div className="profile">
-      <section className="pf-hero">
+      <section className={`pf-hero ${isAdmin ? 'is-admin' : ''}`}>
+        {isAdmin && <span className="pf-admin-ribbon" aria-hidden="true">ADMIN</span>}
         <div className="pf-banner" aria-hidden="true">
           <span className="pf-cloud c1" /><span className="pf-cloud c2" /><span className="pf-cloud c3" />
         </div>
@@ -131,6 +134,15 @@ export default function ProfileScreen({ player, isLoggedIn, points, levels, leve
         </div>
         <div className="pf-chips">
           <span className={`pf-chip ${isLoggedIn ? 'line' : 'guest'}`}>{isLoggedIn ? 'เข้าสู่ระบบด้วย LINE' : 'ผู้เยี่ยมชม'}</span>
+          {isAdmin && (
+            <span className="pf-chip admin">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2 L20 5 V11 C20 16 16.5 20 12 22 C7.5 20 4 16 4 11 V5 Z" fill="#FFE27A" />
+                <path d="M8.5 12 L11 14.5 L15.5 9.5" fill="none" stroke="#B8232D" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              ผู้ดูแลระบบ
+            </span>
+          )}
           {home && <span className="pf-chip home"><img src="/icons/ui/home.webp" alt="" />{home}</span>}
         </div>
         <div className="pf-next">

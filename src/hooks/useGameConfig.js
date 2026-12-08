@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, reportClientIssue } from '../lib/api';
 
-// game content (levels, care methods, fertilizers) now lives in the shared
+// game content (levels + their questions, true/false bank) now lives in the shared
 // database instead of per-browser localStorage — every player reads the same rows
 export function useGameConfig() {
   const [config, setConfig] = useState(null); // null while loading
@@ -17,11 +17,12 @@ export function useGameConfig() {
     return attempt(0)
       .then((data) => {
         // the rest of the app (ported from the old localStorage shape) keys
-        // levels by `id` — the server's row key is `index`, so alias it —
-        // and expects careMethods as plain strings, not {index, text} rows
+        // levels by `id` — the server's row key is `index`, so alias it
         const levels = data.levels.map((l) => ({ ...l, id: l.index }));
-        const careMethods = data.careMethods.map((c) => c.text);
-        setConfig({ ...data, levels, careMethods });
+        // ถูก หรือ ผิด statements grouped by level: { easy: [{ id, text, answer }], … }
+        const tfBank = { easy: [], medium: [], hard: [] };
+        for (const q of data.tfQuestions || []) if (tfBank[q.level]) tfBank[q.level].push(q);
+        setConfig({ ...data, levels, tfBank });
         setError(null);
       })
       .catch((e) => { reportClientIssue('load-config', e); setError(e.message || 'load failed'); });

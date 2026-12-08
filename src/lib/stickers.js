@@ -6,12 +6,25 @@
 import { CROPS, SOIL } from '../data/content';
 import { CHARACTERS } from '../data/characters';
 
-// same rules as CollectionScreen: a level passed with 2+ stars unlocks its
-// crop + soil stickers; special characters once bought
+// THE sticker rule (the album and the NEW badges both use this):
+// passing a province (1+ star) gives its soil sticker; 2+ stars also gives
+// the province's crop sticker (level.cropId, from LDD's question sheet)
+export function stickerSets(levels, levelStatus) {
+  const soils = new Set();
+  const crops = new Set();
+  (levels || []).forEach((l, i) => {
+    const st = levelStatus?.[i];
+    if (!st?.completed || !(st.stars >= 1)) return;
+    if (l.soilId) soils.add(l.soilId);
+    if (st.stars >= 2 && l.cropId) crops.add(l.cropId);
+  });
+  return { crops, soils };
+}
+
+// every sticker id the player owns: special characters once bought + the above
 export function collectedStickerIds(levels, levelStatus, characters) {
   if (!levels || !levelStatus) return [];
-  const crops = new Set(levelStatus.filter((s) => s.completed && s.stars >= 2 && s.pickedCropId).map((s) => s.pickedCropId));
-  const soils = new Set(levels.filter((l, i) => levelStatus[i]?.completed && levelStatus[i].stars >= 2).map((l) => l.soilId));
+  const { crops, soils } = stickerSets(levels, levelStatus);
   return [
     ...CHARACTERS.filter((c) => characters.includes(c.id)).map((c) => `char:${c.id}`),
     ...CROPS.filter((c) => crops.has(c.id)).map((c) => `crop:${c.id}`),

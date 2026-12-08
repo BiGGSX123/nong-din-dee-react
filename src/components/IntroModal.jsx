@@ -20,7 +20,7 @@ const PAGES = [
     key: 'intro',
     title: 'มาผจญภัยกัน!',
     mascot: '/mascot/nong-din-dee.webp',
-    lead: <>มาผจญภัยดูแลดินทั่วไทยไปกับ <b>น้องดินดี</b> กันนะ แต่ละด่านสุ่มชุดดินให้ ตอบให้ถูกว่าควรดูแลดิน ปลูกอะไร ใส่ปุ๋ยแบบไหน</>,
+    lead: <>มาผจญภัยดูแลดินทั่วไทยไปกับ <b>น้องดินดี</b> กันนะ แต่ละจังหวัดมีคำถามเรื่องดินและพืชของจังหวัดนั้น ตอบให้ถูกเพื่อสะสมสติกเกอร์</>,
     button: 'ถัดไป',
   },
   {
@@ -35,8 +35,8 @@ const PAGES = [
     mascot: '/mascot/nong-din-dee-point.webp',
     steps: [
       { key: 'tap', icon: icon('/icons/ui/pin.webp'), text: <>แตะที่<b>ด่าน</b>ในหน้าผจญภัยเพื่อเริ่มเล่น</> },
-      { key: 'star', icon: <StarIcon filled />, text: <>ตอบคำถาม 3 ข้อ ยิ่งถูกเยอะ ยิ่งได้<b>ดาว</b>เยอะ</> },
-      { key: 'book', icon: icon('/icons/ui/book.webp'), text: <>อยากรู้เรื่องดิน พืช ปุ๋ย แตะแท็บ<b>ความรู้</b>ด้านล่าง</> },
+      { key: 'star', icon: <StarIcon filled />, text: <>ตอบคำถาม 3 ข้อของแต่ละจังหวัด ยิ่งถูกเยอะ ยิ่งได้<b>ดาว</b>เยอะ</> },
+      { key: 'book', icon: icon('/icons/ui/book.webp'), text: <>สงสัยเรื่องไหน เปิด<b>คลังความรู้</b> มีครบทั้ง 77 จังหวัด</> },
     ],
     button: 'เข้าใจแล้ว!',
   },
@@ -62,8 +62,8 @@ const TF_PAGES = [
     title: 'วิธีเล่น ถูก หรือ ผิด',
     mascot: '/mascot/nong-din-dee-thinking.webp',
     steps: [
-      { key: 'read', icon: tfMini, text: <>อ่านข้อความเรื่องดิน พืช ปุ๋ย แล้วตอบว่า<b>ถูก</b>หรือ<b>ผิด</b></> },
-      { key: 'time', icon: icon('/icons/shop/time.webp'), text: <>ตอบให้ทันเวลา รอบละ <b>10 ข้อ</b></> },
+      { key: 'read', icon: tfMini, text: <>อ่านข้อความความรู้เรื่องดินจาก<b>กรมพัฒนาที่ดิน</b> แล้วตอบว่า<b>ถูก</b>หรือ<b>ผิด</b></> },
+      { key: 'time', icon: icon('/icons/shop/time.webp'), text: <>ตอบให้ทันเวลา รอบละ <b>10 ข้อ</b> สุ่มจากคลังระดับละ 30 ข้อ</> },
       { key: 'items', icon: icon('/icons/shop/double.webp'), text: <>ใช้ไอเทม<b>เพิ่มเวลา</b> หรือ<b>เหรียญ x2</b> จากร้านค้าช่วยได้</> },
     ],
     button: 'ถัดไป',
@@ -78,7 +78,7 @@ const TF_PAGES = [
       { key: 'hard', icon: icon('/icons/level/hard.webp'), text: <><b>ยาก</b> ข้อละ 5 วินาที · ถูกได้ 3 เหรียญ</> },
       { key: 'combo', icon: icon('/icons/shop/combo.webp'), text: <>ตอบถูกติดกันได้<b>คอมโบ</b> โบนัส +1 +2 +3… เพิ่มทุกข้อ</> },
     ],
-    button: 'ถัดไป',
+    button: 'ปิด',
   },
   {
     key: 'tf-survival',
@@ -88,7 +88,7 @@ const TF_PAGES = [
       { key: 'hearts', icon: icon('/icons/shop/heart.webp'), text: <>มี <b>3 หัวใจ</b> ตอบผิดหรือหมดเวลา เสีย 1 หัวใจ</> },
       { key: 'pts', icon: icon('/icons/shop/points.webp'), text: <>ข้อละ 10 วินาที · ถูกได้ <b>2 เหรียญ</b></> },
       { key: 'combo', icon: icon('/icons/shop/combo.webp'), text: <>ตอบถูกติดกันได้<b>คอมโบ</b> โบนัส +1 +2 +3… เหมือนโหมดปกติ</> },
-      { key: 'endless', icon: <StarIcon filled />, text: <>คำถามไม่จำกัด เล่นจนหัวใจหมด ทำ<b>สถิติ</b>ให้สูงสุด!</> },
+      { key: 'endless', icon: <StarIcon filled />, text: <>คำถามจากทุกระดับรวม <b>90 ข้อ</b> เล่นจนหัวใจหมด ทำ<b>สถิติ</b>ให้สูงสุด!</> },
     ],
     button: 'ปิด',
   },
@@ -103,9 +103,10 @@ const MAP_PAGES = [
     mascot: '/mascot/nong-din-dee-point.webp',
     steps: [
       { key: 'tap', icon: icon('/icons/ui/pin.webp'), text: <>แตะด่านที่มีธง<b>เล่นเลย!</b> เริ่มจากจังหวัดของคุณ</> },
-      { key: 'q', icon: icon('/icons/ui/sprout.webp'), text: <>ด่านละ 3 ข้อ: <b>ดูแลดิน · เลือกพืช · ใส่ปุ๋ย</b></> },
-      { key: 'time', icon: icon('/icons/shop/time.webp'), text: <>ข้อละ <b>30 วินาที</b> ตอบให้ทันเวลา</> },
-      { key: 'pass', icon: icon('/icons/ui/map.webp'), text: <>ถูก <b>1 ข้อขึ้นไป</b>ผ่านด่าน ปลดล็อกจังหวัดถัดไป</> },
+      { key: 'q', icon: icon('/icons/ui/sprout.webp'), text: <>ด่านละ <b>3 ข้อ</b> เรื่องดินและพืชของจังหวัดนั้น เลือก 1 ใน 3 คำตอบ</> },
+      { key: 'time', icon: icon('/icons/shop/time.webp'), text: <>ข้อละ <b>30 วินาที</b> ตอบผิดเกมจะเฉลยคำตอบที่ถูกให้</> },
+      { key: 'pass', icon: icon('/icons/ui/map.webp'), text: <>ถูก <b>1 ข้อขึ้นไป</b> ผ่านด่าน ปลดล็อกจังหวัดถัดไป</> },
+      { key: 'book', icon: icon('/icons/ui/book.webp'), text: <>ผ่านด่านแล้ว ทบทวนความรู้ของจังหวัดนั้นได้ที่ <b>คลังความรู้</b></> },
     ],
     button: 'ถัดไป',
   },
@@ -116,8 +117,8 @@ const MAP_PAGES = [
     steps: [
       { key: 'star', icon: <StarIcon filled />, text: <>ตอบถูกได้ดาว <b>ดาวละ 20 เหรียญ</b> (สูงสุด 60)</> },
       { key: 'speed', icon: icon('/icons/shop/time.webp'), text: <>ตอบเร็วได้โบนัสสูงสุด <b>40 เหรียญ</b> ลดวินาทีละ 1 (นับเฉพาะข้อที่ถูก)</> },
-      { key: 'x2', icon: icon('/icons/shop/double.webp'), text: <>ไอเทม<b>เหรียญ x2</b> คูณเหรียญทั้งด่าน</> },
-      { key: 'best', icon: icon('/icons/ui/trophy.webp'), text: <>เล่นซ้ำได้ แต่ได้เหรียญเพิ่ม<b>เฉพาะส่วนที่เกินสถิติเดิม</b> ไม่เกินได้ +0</> },
+      { key: 'x2', icon: icon('/icons/shop/double.webp'), text: <>ไอเทม <b>เหรียญ x2</b> คูณเหรียญทั้งด่าน</> },
+      { key: 'best', icon: icon('/icons/ui/trophy.webp'), text: <>เล่นซ้ำได้ แต่ได้เหรียญเพิ่ม <b>เฉพาะส่วนที่เกินสถิติเดิม</b></> },
     ],
     button: 'ปิด',
   },
@@ -125,7 +126,8 @@ const MAP_PAGES = [
 
 export default function IntroModal({ onNext, onChooseProvince, mode = 'welcome' }) {
   const isHelp = mode !== 'welcome';
-  const pages = mode === 'tf' ? TF_PAGES
+  // ถูก หรือ ผิด ⓘ = the regular rounds only; เอาตัวรอด has its own ⓘ
+  const pages = mode === 'tf' ? TF_PAGES.filter((pg) => pg.key !== 'tf-survival')
     : mode === 'survival' ? TF_PAGES.filter((pg) => pg.key === 'tf-survival')
       : mode === 'map' ? MAP_PAGES
         : PAGES;

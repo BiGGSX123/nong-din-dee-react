@@ -14,6 +14,10 @@
     <meta property="og:description" content="ผจญภัยดูแลดิน 77 จังหวัดกับน้องดินดี ตอบคำถามเรื่องดิน พืช ปุ๋ย สะสมเหรียญและดาว" />
     <meta property="og:url" content="https://lddsoilquest.ldd.go.th/" />
     <meta property="og:image" content="https://lddsoilquest.ldd.go.th/og-image.png" />
+      <!-- the map background (largest first-screen image): fetched once, early; the CSS background reuses it -->
+    <link rel="preload" as="image" href="/bg/map-bg.webp" type="image/webp" />
+    <!-- game data: start downloading right away instead of after the script has loaded -->
+    <link rel="preload" as="fetch" href="/api/admin/config" crossorigin="use-credentials" />
   </head>
   <body>
     <div id="root"></div>

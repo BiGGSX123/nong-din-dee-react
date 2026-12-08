@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { makeRound, moreQuestions, TF_ROUND_SIZE, TF_LEVELS, TF_LEVEL_IDS, answerPoints, roundPoints } from '../lib/tfQuestions';
 import { playCorrect, playWrong, playHarvestPass, playHarvestFail, playPowerUp } from '../lib/sound';
 import ItemBar from '../components/ItemBar';
@@ -42,7 +42,7 @@ const TITLES = ['สู้ๆ ลองใหม่อีกครั้ง!', '
 // streak counter, then a result card. Every finished round adds points to the
 // player's total (via onRoundFinished → App → server); it never touches map
 // progress. The best round score is kept on this device.
-export default function TrueFalseScreen({ careMethods, fertilizers, onRoundFinished, inventory = {}, onUseItem }) {
+export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {}, onUseItem }) {
   const [phase, setPhase] = useState('intro'); // intro | play | done
   const [difficulty, setDifficulty] = useState('medium'); // picker selection — always opens on กลาง
   const [runMode, setRunMode] = useState(difficulty); // what's being played: a level id or 'survival'
@@ -76,6 +76,9 @@ export default function TrueFalseScreen({ careMethods, fertilizers, onRoundFinis
   const [lives, setLives] = useState(0); // survival only
 
   const q = questions[idx];
+  // ถูก / ผิด swap sides at random for each question, so players have to read
+  // the buttons instead of tapping the same side from habit
+  const swapButtons = useMemo(() => Math.random() < 0.5, [idx, questions.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const answered = picked !== null;
   const correct = answered && picked === q?.answer;
   const score = results.filter(Boolean).length;
@@ -83,7 +86,7 @@ export default function TrueFalseScreen({ careMethods, fertilizers, onRoundFinis
   function start(m = difficulty) {
     setRunMode(m);
     setLives(TF_LEVELS[m].lives || 0);
-    setQuestions(makeRound(ROUND_SIZE, { careMethods, fertilizers }, m));
+    setQuestions(makeRound(ROUND_SIZE, m, bank));
     setIdx(0); setResults([]); setStreak(0); setBestStreak(0); setPicked(null); setNewBest(false); setNewComboRecord(false); setEarned(null); setBoostOn(false);
     setPhase('play');
   }
@@ -140,7 +143,7 @@ export default function TrueFalseScreen({ careMethods, fertilizers, onRoundFinis
     if (level.survival) {
       if (lives > 0) {
         // endless: keep a few questions queued ahead
-        if (idx + 3 >= questions.length) setQuestions((qs) => [...qs, ...moreQuestions(10, { careMethods, fertilizers }, qs)]);
+        if (idx + 3 >= questions.length) setQuestions((qs) => [...qs, ...moreQuestions(10, qs, bank)]);
         setIdx(idx + 1);
         setPicked(null);
         return;
@@ -182,7 +185,7 @@ export default function TrueFalseScreen({ careMethods, fertilizers, onRoundFinis
         <h1 className="tf-logo">
           <span className="yes">ถูก</span><small>หรือ</small><span className="no">ผิด?</span>
         </h1>
-        <p className="tf-tagline">ทายให้ไว! ข้อความเรื่องดิน พืช ปุ๋ย ถูกหรือผิด</p>
+        <p className="tf-tagline">ทายให้ไว! ความรู้เรื่องดินจากกรมพัฒนาที่ดิน ถูกหรือผิด</p>
         <div className="tf-hero-stage">
           <span className="tf-float true" aria-hidden="true">✓</span>
           <img className="tf-hero-mascot" src="/mascot/nong-din-dee-happy.webp" alt="" />
@@ -343,7 +346,7 @@ export default function TrueFalseScreen({ careMethods, fertilizers, onRoundFinis
       <div className={`tf-card ${answered ? (correct ? 'is-correct' : 'is-wrong') : ''}`} key={idx}>
         <span className="tf-qnum">ข้อ {idx + 1}</span>
         <div className="tf-art-badge">
-          {q.img ? <img src={q.img} alt="" /> : <span>{q.icon}</span>}
+          <img src={level.img} alt="" />
         </div>
         <p className="tf-statement">{q.text}</p>
         {answered && (
@@ -353,7 +356,7 @@ export default function TrueFalseScreen({ careMethods, fertilizers, onRoundFinis
             </span>
             {correct && <span className="tf-plus" aria-hidden="true">+{gain.pts}{gain.streak >= 2 && <small>คอมโบ x{gain.streak}</small>}</span>}
             <div className="tf-verdict">
-              <span>ข้อนี้ <b className={q.answer ? 'yes' : 'no'}>{q.answer ? 'ถูก' : 'ผิด'}</b> — {q.explain}</span>
+              <span>ข้อนี้ <b className={q.answer ? 'yes' : 'no'}>{q.answer ? 'ถูก' : 'ผิด'}</b></span>
             </div>
             {!correct && level.survival && <span className="tf-heart-lost" aria-hidden="true">-1 <img className="heart-ico" src="/icons/shop/heart.webp" alt="" /></span>}
           </>
@@ -361,7 +364,7 @@ export default function TrueFalseScreen({ careMethods, fertilizers, onRoundFinis
       </div>
 
       {!answered ? (
-        <div className="tf-buttons">
+        <div className={`tf-buttons ${swapButtons ? 'swapped' : ''}`}>
           <button type="button" className="tf-btn true" onClick={() => answer(true)}>
             <span className="tf-btn-icon">✓</span>ถูก
           </button>

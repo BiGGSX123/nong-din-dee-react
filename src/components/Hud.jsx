@@ -12,7 +12,7 @@ const HUD_SUB = {
   admin: () => 'จัดการด่าน (แอดมิน)',
 };
 
-export default function Hud({ screen, currentProvince, rankTitle, points, quizStep, player, onOpenSettings, onOpenShop, onOpenProfile }) {
+export default function Hud({ screen, currentProvince, rankTitle, points, quizStep, player, isAdmin = false, onOpenSettings, onOpenShop, onOpenProfile }) {
   // map screen has no subtitle — its header already shows progress
   const sub = screen === 'quiz'
     ? HUD_SUB.quiz(currentProvince)
@@ -46,9 +46,20 @@ export default function Hud({ screen, currentProvince, rankTitle, points, quizSt
           disabled={screen === 'quiz'}
           aria-label="ข้อมูลส่วนตัวและประวัติเหรียญ"
         >
-          <img className="avatar" src={avatarSrc} alt="" />
+          <span className={`hud-avatar-wrap ${isAdmin ? 'is-admin' : ''}`}>
+            <img className="avatar" src={avatarSrc} alt="" />
+            {isAdmin && (
+              <svg className="hud-admin-shield" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2 L20 5 V11 C20 16 16.5 20 12 22 C7.5 20 4 16 4 11 V5 Z" fill="#E5484D" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+                <path d="M8.5 12 L11 14.5 L15.5 9.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </span>
           <span className="hud-profile-text">
-            <span className="hud-name">{displayName}</span>
+            <span className="hud-name-row">
+              <span className="hud-name">{displayName}</span>
+              {isAdmin && <span className="hud-admin-badge" title="ผู้ดูแลระบบ">ADMIN</span>}
+            </span>
             {/* mid-quiz: the province being played; otherwise the player's rank title */}
             {screen === 'quiz'
               ? sub && <span className="hud-sub">{sub}</span>

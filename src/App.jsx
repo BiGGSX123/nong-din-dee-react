@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { soilById, PROVINCES } from './data/content';
+import { soilById } from './data/content';
 import { useGameConfig } from './hooks/useGameConfig';
 import { usePlayerSession } from './hooks/usePlayerSession';
 import { adminApi } from './lib/api';
@@ -36,7 +36,7 @@ function initialLevelStatus(levels, firstIdx) {
   return levels.map((_, i) => ({ completed: false, locked: i !== firstIdx, stars: 0, points: 0, pickedCropId: null }));
 }
 
-// game content (levels/care methods/fertilizers) now comes from the shared
+// game content (levels + their questions) now comes from the shared
 // database via useGameConfig() instead of per-browser localStorage — every
 // player and the admin panel read/write the same rows now.
 // map-level scoring (see finishLevel)
@@ -52,8 +52,6 @@ export default function App() {
   const isAdmin = player?.role === 'admin';
 
   const levels = config?.levels;
-  const careMethods = config?.careMethods;
-  const fertilizers = config?.fertilizers;
 
   // the player's chosen home province plays first, then the rest follow in
   // the default order — falls back to plain index order when unset. Guests
@@ -112,18 +110,11 @@ export default function App() {
   const [lastPoints, setLastPoints] = useState(0);
   const [lastBreakdown, setLastBreakdown] = useState(null); // { stars, speed, boosted } for the harvest screen
   const correctMsRef = useRef(0); // time spent on correctly answered questions this level
-  // the crop picked in the attempt that just finished — the harvest screen
-  // shows this, not the level's saved best (which a worse replay keeps)
-  const [lastPickedCropId, setLastPickedCropId] = useState(null);
   const [justUnlockedIdx, setJustUnlockedIdx] = useState(null);
   const [isNewRecord, setIsNewRecord] = useState(false);
-  const pickedCropIdRef = useRef(null);
   // snapshot of the level's recorded result from just before the current
-  // attempt started — startLevel() below immediately nulls out
-  // levelStatus[idx].pickedCropId for the quiz's own live "growing" preview,
-  // so this is the only place the previous best is still recoverable from,
-  // both for "was this replay actually better?" and for restoring it if the
-  // player backs out of the quiz without finishing
+  // attempt started — used for "was this replay actually better?" and for
+  // restoring it if the player backs out of the quiz without finishing
   const prevBestRef = useRef(null);
 
   // one delegated listener covers every button/role=button in the app instead
@@ -264,18 +255,11 @@ export default function App() {
     setQuizStep(0);
     setQuizCorrectCount(0);
     correctMsRef.current = 0;
-    pickedCropIdRef.current = null;
-    setLevelStatus((s) => {
-      const copy = s.slice();
-      copy[idx] = { ...copy[idx], pickedCropId: null };
-      return copy;
-    });
     setScreen('quiz');
   }
 
   // leaving the quiz without finishing it — restore whatever was recorded
-  // before this attempt started, since startLevel above already cleared
-  // pickedCropId for the quiz's own live preview
+  // before this attempt started
   function handleQuizBack() {
     const prevBest = prevBestRef.current;
     if (prevBest) {
@@ -297,13 +281,13 @@ export default function App() {
     const pts = (score * POINTS_PER_STAR + speed) * (boosted ? 2 : 1);
     setLastPoints(pts);
     setLastBreakdown({ stars: score * POINTS_PER_STAR, speed, boosted });
-    setLastPickedCropId(pickedCropIdRef.current);
+    // 2+ stars earns the province's crop sticker — recorded on the level as
+    // pickedCropId (the map bubble + server keep using that field)
+    const earnedCropId = score >= 2 ? (levels[currentLevelIdx].cropId || null) : null;
 
     // a replay only overwrites the level's recorded result (stars, points,
     // which crop shows growing on its map bubble) if it actually beats the
-    // previous best — comparing against the pre-attempt snapshot, since
-    // levelStatus[currentLevelIdx] has already been live-mutated during this
-    // quiz (pickedCropId in particular). a worse or tying replay still shows
+    // previous best — comparing against the pre-attempt snapshot. a worse or tying replay still shows
     // its own score on the harvest screen, it just isn't saved over the best
     const prevBest = prevBestRef.current ?? levelStatus[currentLevelIdx];
     const prevPts = prevBest.points || 0;
@@ -322,7 +306,7 @@ export default function App() {
     setLevelStatus((s) => {
       const copy = s.slice();
       copy[currentLevelIdx] = isNewBest
-        ? { ...copy[currentLevelIdx], completed: score >= 1, locked: false, stars: score, points: pts, pickedCropId: pickedCropIdRef.current }
+        ? { ...copy[currentLevelIdx], completed: score >= 1, locked: false, stars: score, points: pts, pickedCropId: earnedCropId }
         : { ...prevBest, locked: false };
       if (nextIdx !== undefined && score >= 1) copy[nextIdx] = { ...copy[nextIdx], locked: false };
       return copy;
@@ -340,25 +324,17 @@ export default function App() {
         completed: score >= 1, // 0 correct isn't a pass — the level stays "to play"
         locked: false,
         stars: score,
-        pickedCropId: pickedCropIdRef.current,
+        pickedCropId: earnedCropId,
         points: pts,
       });
     }
     setScreen('harvest');
   }
 
-  function handleStepComplete(kind, correct, extra, usedMs) {
+  function handleStepComplete(correct, usedMs) {
     const newCount = correct ? quizCorrectCount + 1 : quizCorrectCount;
     if (correct && typeof usedMs === 'number') correctMsRef.current += usedMs;
     setQuizCorrectCount(newCount);
-    if (kind === 'crop' && extra) {
-      pickedCropIdRef.current = extra;
-      setLevelStatus((s) => {
-        const copy = s.slice();
-        copy[currentLevelIdx] = { ...copy[currentLevelIdx], pickedCropId: extra };
-        return copy;
-      });
-    }
     if (quizStep < 2) setQuizStep(quizStep + 1);
     else finishLevel(newCount);
   }
@@ -492,7 +468,7 @@ export default function App() {
   /* ---------------- admin content handlers ----------------
      text/select edits apply optimistically to local state for snappy input,
      then fire the write to the shared DB in the background. Structural
-     changes (add/delete/reset) just reload from the server afterwards. */
+     changes (add/delete) just reload from the server afterwards. */
   function withAdminErrorHandling(promise) {
     promise.catch((e) => {
       // an optimistic edit may already be showing locally — a failed write
@@ -512,16 +488,12 @@ export default function App() {
     withAdminErrorHandling(adminApi.updateLevel(levels[idx].id, patch));
   }
 
-  function updateLevelCropChoice(idx, choiceIdx, newVal) {
-    const lvl = levels[idx];
-    const cropChoices = lvl.cropChoices.slice();
-    const oldVal = cropChoices[choiceIdx];
-    cropChoices[choiceIdx] = newVal;
-    let cropCorrectId = lvl.cropCorrectId;
-    if (cropCorrectId === oldVal) cropCorrectId = newVal;
-    if (!cropChoices.includes(cropCorrectId)) cropCorrectId = cropChoices[0];
-    setLevelLocal(idx, { cropChoices, cropCorrectId });
-    withAdminErrorHandling(adminApi.updateLevel(lvl.id, { cropChoices, cropCorrectId }));
+  // a level's 3 questions are saved as one unit (the server validates the set)
+  function updateLevelQuestions(idx, questions) {
+    const req = adminApi.updateLevel(levels[idx].id, { questions });
+    withAdminErrorHandling(req);
+    // only show it locally once the server accepted it (the row shows the result)
+    return req.then(() => setLevelLocal(idx, { questions }));
   }
 
   // levelStatus is only resized once reloadConfig resolves, kept in lockstep
@@ -543,47 +515,15 @@ export default function App() {
     );
   }
 
-  function updateCareMethod(idx, value) {
-    setConfigLocal((c) => ({ ...c, careMethods: c.careMethods.map((m, i) => (i === idx ? value : m)) }));
-    withAdminErrorHandling(adminApi.updateCareMethod(idx, value));
+  // ถูก หรือ ผิด statements — each call reloads the config once the server
+  // accepted it, and returns the promise so the editor can show saved/failed
+  function tfRequest(req) {
+    withAdminErrorHandling(req);
+    return req.then(() => reloadConfig());
   }
-
-  function deleteCareMethod(idx) {
-    if (idx !== careMethods.length - 1 || careMethods.length <= 1) return;
-    withAdminErrorHandling(adminApi.deleteCareMethod(idx).then(reloadConfig));
-  }
-
-  function addCareMethod() {
-    withAdminErrorHandling(adminApi.addCareMethod().then(reloadConfig));
-  }
-
-  function updateFertLabel(idx, value) {
-    setConfigLocal((c) => ({ ...c, fertilizers: c.fertilizers.map((f, i) => (i === idx ? { ...f, label: value } : f)) }));
-    withAdminErrorHandling(adminApi.updateFertilizer(idx, { label: value, sub: fertilizers[idx].sub }));
-  }
-
-  function updateFertSub(idx, value) {
-    setConfigLocal((c) => ({ ...c, fertilizers: c.fertilizers.map((f, i) => (i === idx ? { ...f, sub: value } : f)) }));
-    withAdminErrorHandling(adminApi.updateFertilizer(idx, { label: fertilizers[idx].label, sub: value }));
-  }
-
-  function deleteFertilizer(idx) {
-    if (idx !== fertilizers.length - 1 || fertilizers.length <= 1) return;
-    withAdminErrorHandling(adminApi.deleteFertilizer(idx).then(reloadConfig));
-  }
-
-  function addFertilizer() {
-    withAdminErrorHandling(adminApi.addFertilizer().then(reloadConfig));
-  }
-
-  function handleReset() {
-    // reset always restores the 77-province default set server-side, regardless
-    // of how many levels existed before — use that fixed count, not the stale
-    // pre-reset `levels` closure, so levelStatus never ends up a different length
-    withAdminErrorHandling(adminApi.reset().then(reloadConfig).then(() => {
-      setLevelStatus(initialLevelStatus(Array.from({ length: PROVINCES.length }), playOrder[0]));
-    }));
-  }
+  const addTFQuestion = (level, text, answer) => tfRequest(adminApi.addTFQuestion({ level, text, answer }));
+  const updateTFQuestion = (id, data) => tfRequest(adminApi.updateTFQuestion(id, data));
+  const deleteTFQuestion = (id) => tfRequest(adminApi.deleteTFQuestion(id));
 
   /* ---------------- screen content ---------------- */
   let content = null;
@@ -614,9 +554,7 @@ export default function App() {
         levelNumber={levelNumber}
         soil={soilById(lvl.soilId)}
         step={quizStep}
-        pickedCropId={levelStatus[currentLevelIdx].pickedCropId}
-        careMethods={careMethods}
-        fertilizers={fertilizers}
+        correctSoFar={quizCorrectCount}
         onStepComplete={handleStepComplete}
         onBack={handleQuizBack}
         inventory={inventory}
@@ -633,7 +571,6 @@ export default function App() {
       <HarvestScreen
         level={lvl}
         levelNumber={levelNumber}
-        pickedCropId={lastPickedCropId}
         score={quizCorrectCount}
         lastPoints={lastPoints}
         breakdown={lastBreakdown}
@@ -649,9 +586,9 @@ export default function App() {
   } else if (screen === 'collection') {
     content = <CollectionScreen levels={levels} levelStatus={levelStatus} characters={characters} dailyPending={dailyPending} newStickerIds={newStickerIds} onStickersSeen={markStickersSeen} onClaimDaily={handleClaimDaily} onOpenShop={() => setScreen('shop')} focusDaily={focusDaily} onFocusDone={() => setFocusDaily(false)} />;
   } else if (screen === 'knowledge') {
-    content = <KnowledgeScreen careMethods={careMethods} fertilizers={fertilizers} />;
+    content = <KnowledgeScreen levels={levels} levelStatus={levelStatus} />;
   } else if (screen === 'true-false') {
-    content = <TrueFalseScreen careMethods={careMethods} fertilizers={fertilizers} onRoundFinished={handleQuickQuizRound} inventory={inventory} onUseItem={handleUseItem} />;
+    content = <TrueFalseScreen bank={config?.tfBank} onRoundFinished={handleQuickQuizRound} inventory={inventory} onUseItem={handleUseItem} />;
   } else if (screen === 'profile') {
     content = (
       <ProfileScreen
@@ -672,20 +609,14 @@ export default function App() {
     content = (
       <AdminScreen
         levels={levels}
-        careMethods={careMethods}
-        fertilizers={fertilizers}
         onUpdateLevel={updateLevel}
-        onUpdateLevelCropChoice={updateLevelCropChoice}
+        onUpdateLevelQuestions={updateLevelQuestions}
         onDeleteLevel={deleteLevel}
         onAddLevel={addLevel}
-        onUpdateCareMethod={updateCareMethod}
-        onDeleteCareMethod={deleteCareMethod}
-        onAddCareMethod={addCareMethod}
-        onUpdateFertLabel={updateFertLabel}
-        onUpdateFertSub={updateFertSub}
-        onDeleteFertilizer={deleteFertilizer}
-        onAddFertilizer={addFertilizer}
-        onReset={handleReset}
+        tfBank={config?.tfBank}
+        onAddTFQuestion={addTFQuestion}
+        onUpdateTFQuestion={updateTFQuestion}
+        onDeleteTFQuestion={deleteTFQuestion}
         isAdmin={isAdmin}
       />
     );
@@ -701,6 +632,7 @@ export default function App() {
         points={points}
         quizStep={quizStep}
         player={player}
+        isAdmin={isAdmin}
         onOpenSettings={() => setShowSettings(true)}
         onOpenShop={() => setScreen('shop')}
         onOpenProfile={() => setScreen('profile')}
@@ -718,6 +650,7 @@ export default function App() {
           level={levels[introLevelIdx]}
           levelNumber={playOrder.indexOf(introLevelIdx) + 1}
           soil={soilById(levels[introLevelIdx].soilId)}
+          bestStars={levelStatus[introLevelIdx]?.completed ? levelStatus[introLevelIdx].stars : 0}
           bestPoints={levelStatus[introLevelIdx]?.completed ? levelStatus[introLevelIdx].points : 0}
           onStart={() => { const idx = introLevelIdx; setIntroLevelIdx(null); startLevel(idx); }}
           onCancel={() => setIntroLevelIdx(null)}

@@ -10,22 +10,20 @@ const STAR_FIRST_DELAY = 0.35; // s
 const STAR_STEP = 0.38; // s
 const STAR_LAND_AT = 0.3; // s into each star's slam animation where it "hits"
 
-export default function HarvestScreen({ level, levelNumber, pickedCropId, score, lastPoints, breakdown, isNewRecord, nextLocked, onNext, onPlayAgain, onBackToMap }) {
+export default function HarvestScreen({ level, levelNumber, score, lastPoints, breakdown, isNewRecord, nextLocked, onNext, onPlayAgain, onBackToMap }) {
   const stageRef = useRef(null);
   const islandRef = useRef(null);
   const cropImgRef = useRef(null);
 
-  // always the crop the player actually picked in THIS attempt (same art as
-  // the quiz's answer card / growing preview) — never the saved best record
-  // or the level's answer key. No pick (crop question timed out) = no crop.
-  const planted = pickedCropId ? cropById(pickedCropId) : null;
+  // the province's crop (its 2+-star sticker) grows on the island only from
+  // 2 stars — fresh at 3, a little wilted at 2; 1 star shows just the soil
+  const planted = level.cropId ? cropById(level.cropId) : null;
   const soil = soilById(level.soilId);
   // same rule as the game: 1 correct answer (1 star) passes the level and
   // unlocks the next one — fireworks/pass sound/title follow it
   const passed = score >= 1;
-  const showCrop = Boolean(planted);
-  // a weak result shows the same plant, just wilted
-  const isFresh = score >= 2;
+  const showCrop = Boolean(planted) && score >= 2;
+  const isFresh = score === 3;
   const cropSrc = planted?.img;
 
   // plays once per harvest reveal — App.jsx only renders this screen right
@@ -92,7 +90,7 @@ export default function HarvestScreen({ level, levelNumber, pickedCropId, score,
           <img className="island" ref={islandRef} src={soil.img} alt="" />
           {showCrop && <img className={`crop-img ${isFresh ? 'fresh' : 'wilted'}`} ref={cropImgRef} src={cropSrc} alt="" />}
         </div>
-        <h2>{level.province}{planted ? ` · ปลูก${planted.nameTh}` : ''}</h2>
+        <h2>{level.province}{showCrop ? ` · ${planted.nameTh}` : ''}</h2>
         <span className={`fresh-pill ${score === 3 ? '' : 'half'}`}>ตอบถูก {score}/3</span>
       </div>
       {score === 0 && (

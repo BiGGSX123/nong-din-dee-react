@@ -14,13 +14,12 @@ import { SHOP_ITEMS } from '../data/shopItems';
 import { REWARDS } from '../data/rewards';
 import { NAV_TABS } from '../data/nav';
 import { TF_LEVELS } from './tfQuestions';
-import { CHOICE_ICON_URLS } from './choiceIcons';
 
 const MASCOT = (pose) => `/mascot/nong-din-dee${pose ? `-${pose}` : ''}.webp`;
 const UI = (name) => `/icons/ui/${name}.webp`;
 
+// (the map background is preloaded by a <link rel=preload> in index.html)
 const CRITICAL = [
-  '/bg/map-bg.webp',
   ...SOIL.map((s) => s.img),
   ...NAV_TABS.map((t) => t.img),
   '/icons/shop/points.webp', '/icons/shop/shop.webp', UI('gear'), UI('lock'), UI('home'), UI('pin'),
@@ -29,7 +28,6 @@ const CRITICAL = [
 
 const REST = [
   ...CROPS.map((c) => c.img),
-  ...CHOICE_ICON_URLS,
   ...CHARACTERS.map((c) => c.img),
   ...SHOP_ITEMS.map((i) => i.img),
   ...REWARDS.map((r) => r.img),
@@ -48,6 +46,9 @@ function load(url) {
   return new Promise((resolve) => {
     const img = new Image();
     img.decoding = 'async';
+    // background art must never slow down the game data / scripts on a weak
+    // connection — the browser gives these the leftover bandwidth
+    img.fetchPriority = 'low';
     img.onload = () => resolve();
     img.onerror = () => resolve(); // a missing file must never break the game
     img.src = url;

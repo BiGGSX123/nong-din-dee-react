@@ -11,7 +11,7 @@ export default function MascotTip({ onClose }) {
         <ul className="tip-steps">
           <li><span className="tip-step-icon"><img src="/icons/ui/pin.webp" alt="" /></span><span>แตะที่<b>ด่าน</b>เพื่อเริ่มเล่นได้เลย!</span></li>
           <li><span className="tip-step-icon"><StarIcon filled /></span><span>ตอบคำถาม 3 ข้อ ยิ่งถูกเยอะ ยิ่งได้<b>ดาว</b>เยอะ</span></li>
-          <li><span className="tip-step-icon"><img src="/icons/ui/book.webp" alt="" /></span><span>อยากรู้เรื่องดิน พืช ปุ๋ย แตะแท็บ<b>ความรู้</b>ด้านล่าง</span></li>
+          <li><span className="tip-step-icon"><img src="/icons/ui/book.webp" alt="" /></span><span>สงสัยเรื่องไหน เปิด<b>คลังความรู้</b>ที่แท็บความรู้ด้านล่าง</span></li>
         </ul>
         <button className="tip-ok" type="button" onClick={onClose}>เข้าใจแล้ว!</button>
       </SpeechBubble>

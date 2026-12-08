@@ -4,6 +4,7 @@ import { CHARACTERS, dailyBonusOf } from '../data/characters';
 import CharPortrait from '../components/CharPortrait';
 import Sparkles from '../components/Sparkles';
 import { playCoinShower } from '../lib/sound';
+import { stickerSets } from '../lib/stickers';
 
 // a hand-stuck look: each sticker gets its own small fixed tilt (stable per
 // slot, so it doesn't jiggle between renders)
@@ -39,19 +40,14 @@ export default function CollectionScreen({ levels, levelStatus, characters = [],
       .finally(() => setClaiming(false));
   }
 
-  const discoveredCropIds = new Set(
-    levelStatus.filter((s) => s.completed && s.stars >= 2 && s.pickedCropId).map((s) => s.pickedCropId)
-  );
-  const discoveredSoilIds = new Set(
-    levels.filter((lvl, i) => levelStatus[i].completed && levelStatus[i].stars >= 2).map((lvl) => lvl.soilId)
-  );
+  const { crops: discoveredCropIds, soils: discoveredSoilIds } = stickerSets(levels, levelStatus);
   const found = discoveredCropIds.size + discoveredSoilIds.size;
   const total = CROPS.length + SOIL.length;
 
   return (
     <>
       <h1>คลังสะสม</h1>
-      <div className="lede">สมุดสติกเกอร์ของหนู — ผ่านด่านได้ 2 ดาวขึ้นไป จะได้สติกเกอร์พืชที่ปลูกและชุดดินของด่านนั้น</div>
+      <div className="lede">สมุดสติกเกอร์ของหนู — ผ่านด่านได้สติกเกอร์ดินของจังหวัดนั้น ถ้าได้ 2 ดาวขึ้นไป จะได้สติกเกอร์พืชประจำจังหวัดด้วย</div>
       <div className="album-progress">
         <span>สะสมแล้ว <b>{found}</b>/{total}</span>
         <div className="album-progress-bar"><i style={{ width: `${(found / total) * 100}%` }} /></div>
@@ -59,8 +55,9 @@ export default function CollectionScreen({ levels, levelStatus, characters = [],
 
       <section ref={dailyRef} className={`daily-card ${characters.length && dailyPending <= 0 ? 'done' : ''} ${nudge ? 'nudge' : ''}`}>
         <div className="daily-chars" aria-hidden="true">
-          {(characters.length ? CHARACTERS.filter((c) => characters.includes(c.id)) : CHARACTERS.slice(0, 3)).slice(0, 4).map((c) => (
-            <CharPortrait key={c.id} ch={c} size={96} locked={!characters.length} variant="sticker" />
+          {/* fixed decoration: the same 3 characters whatever the player owns */}
+          {CHARACTERS.slice(0, 3).map((c) => (
+            <CharPortrait key={c.id} ch={c} size={96} variant="sticker" />
           ))}
         </div>
         {characters.length === 0 ? (
