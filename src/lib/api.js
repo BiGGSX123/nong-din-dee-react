@@ -29,6 +29,7 @@ async function request(path, options = {}) {
     const body = await res.json().catch(() => ({}));
     const err = new Error(body.error || `request failed: ${res.status}`);
     err.status = res.status;
+    err.body = body;
     throw err;
   }
   return res.status === 204 ? null : res.json();
@@ -67,6 +68,7 @@ export const api = {
   me: () => request('/api/auth/me'),
 
   saveProgress: (payload) => request('/api/progress', { method: 'POST', body: JSON.stringify(payload) }),
+  startQuickQuiz: () => request('/api/quick-quiz/start', { method: 'POST' }),
   saveQuickQuiz: (results, boost, difficulty) => request('/api/quick-quiz', { method: 'POST', body: JSON.stringify({ results, boost, difficulty }) }),
   buyItem: (itemId) => request('/api/shop/buy', { method: 'POST', body: JSON.stringify({ itemId }) }),
   useItem: (itemId, context) => request('/api/shop/use', { method: 'POST', body: JSON.stringify({ itemId, context }) }),

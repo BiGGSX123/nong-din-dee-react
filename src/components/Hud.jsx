@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { coinFlight } from '../lib/coinFly';
 
 const HUD_SUB = {
   quiz: (province) => province,
@@ -35,6 +36,33 @@ export default function Hud({ screen, currentProvince, rankTitle, points, quizSt
     prevPointsRef.current = points;
   }, [points]);
 
+  // the number counts up instead of jumping. When a result screen sends coins
+  // flying in (lib/coinFly), the count-up runs while they land; spending
+  // (points going down) updates straight away
+  const [shown, setShown] = useState(points);
+  const shownRef = useRef(points);
+  useEffect(() => {
+    const from = shownRef.current;
+    if (points <= from) { shownRef.current = points; setShown(points); return undefined; }
+    let raf = 0;
+    // wait a beat: the screen that earned them may be about to launch coins
+    const timer = setTimeout(() => {
+      const now = performance.now();
+      const { firstLand, lastLand } = coinFlight();
+      const flying = lastLand > now;
+      const start = flying ? Math.max(now, firstLand) : now;
+      const end = flying ? Math.max(lastLand, start + 300) : now + 600;
+      const step = (ts) => {
+        const k = ts < start ? 0 : Math.min(1, (ts - start) / (end - start));
+        const v = Math.round(from + (points - from) * (1 - (1 - k) * (1 - k)));
+        if (v !== shownRef.current) { shownRef.current = v; setShown(v); }
+        if (k < 1) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    }, 80);
+    return () => { clearTimeout(timer); cancelAnimationFrame(raf); };
+  }, [points]);
+
   return (
     <div className="hud">
       <div className="hud-top">
@@ -66,7 +94,7 @@ export default function Hud({ screen, currentProvince, rankTitle, points, quizSt
               : rankTitle && <span className="hud-rank">{rankTitle}</span>}
           </span>
         </button>
-        <div className={`hud-points ${bump ? 'bump' : ''}`}><img src="/icons/shop/points.webp" alt="" />{points.toLocaleString()}</div>
+        <div className={`hud-points ${bump ? 'bump' : ''}`}><img src="/icons/shop/points.webp" alt="" />{shown.toLocaleString()}</div>
         {/* separate shop button — hidden mid-quiz so it can't interrupt a timed question */}
         {screen !== 'quiz' && (
           <button

@@ -4,6 +4,7 @@ import { CHARACTERS, dailyBonusOf } from '../data/characters';
 import CharPortrait from '../components/CharPortrait';
 import Sparkles from '../components/Sparkles';
 import { playCoinShower } from '../lib/sound';
+import { flyCoins } from '../lib/coinFly';
 import { stickerSets } from '../lib/stickers';
 
 // a hand-stuck look: each sticker gets its own small fixed tilt (stable per
@@ -35,7 +36,7 @@ export default function CollectionScreen({ levels, levelStatus, characters = [],
     if (claiming) return;
     setClaiming(true);
     onClaimDaily()
-      .then((pts) => { playCoinShower(); setClaimMsg(`ได้รับ +${pts} เหรียญ!`); })
+      .then((pts) => { playCoinShower(); flyCoins(dailyRef.current, { amount: pts }); setClaimMsg(`ได้รับ +${pts} เหรียญ!`); })
       .catch(() => setClaimMsg(null))
       .finally(() => setClaiming(false));
   }

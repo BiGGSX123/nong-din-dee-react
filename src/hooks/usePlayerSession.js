@@ -127,9 +127,27 @@ export function usePlayerSession() {
 
   // quick-quiz round → server adds the points and returns { points (new
   // total), awarded } (or null in guest mode, where nothing is saved)
+  // tells the server a ถูก หรือ ผิด round just began (its anti-farming check
+  // times the round from here). Fire-and-forget: if it fails, the save falls
+  // back to the server's older one-round-per-20s rule and still gets through
+  const startQuickQuiz = useCallback(() => {
+    if (!player) return;
+    api.startQuickQuiz().catch(() => {});
+  }, [player]);
+
   const saveQuickQuiz = useCallback((results, boost, difficulty) => {
     if (!player) return Promise.resolve(null);
-    return api.saveQuickQuiz(results, boost, difficulty).then((res) => {
+    // the server only takes one round per 20s (anti-farming). A quick player
+    // can finish inside that, so on "too soon" wait the time it names and send
+    // again — the result screen just shows "กำลังบันทึกเหรียญ..." a bit longer
+    const send = (triesLeft) => api.saveQuickQuiz(results, boost, difficulty).catch((e) => {
+      const wait = e?.status === 429 ? e.body?.retryAfterMs : null;
+      if (triesLeft > 0 && typeof wait === 'number' && wait <= 25000) {
+        return new Promise((r) => { setTimeout(r, wait + 300); }).then(() => send(triesLeft - 1));
+      }
+      throw e;
+    });
+    return send(2).then((res) => {
       setPlayer((p) => (p ? { ...p, points: res.points } : p));
       return res;
     });
@@ -163,5 +181,5 @@ export function usePlayerSession() {
     });
   }, [player]);
 
-  return { player, serverProgress, loading, isLoggedIn: Boolean(player), saveProgress, saveQuickQuiz, buyItem, spendItem, buyCharacter, claimDailyBonus, loginError, retryLogin, setHomeProvince, needsLogin, loginWithLine };
+  return { player, serverProgress, loading, isLoggedIn: Boolean(player), saveProgress, saveQuickQuiz, startQuickQuiz, buyItem, spendItem, buyCharacter, claimDailyBonus, loginError, retryLogin, setHomeProvince, needsLogin, loginWithLine };
 }

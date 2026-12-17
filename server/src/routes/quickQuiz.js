@@ -30,11 +30,24 @@ function scoreRound(results, level) {
   }
   return total;
 }
-// a real round can't finish faster than this; stops scripted rapid-fire farming
+// anti-farming: the client calls POST /start when a round begins, and the
+// save must come at least MIN_MS_PER_ANSWER per answered question later
+// (10 answers → 8s — each answer is a tap + "ข้อต่อไป", so a real player
+// can't go faster, but nobody waits either). One save per start.
+const MIN_MS_PER_ANSWER = 800;
+// fallback for a save without a recorded start (an old cached client, or the
+// API restarted mid-round): the previous rule, one round per 20s per player
 const MIN_ROUND_MS = 20_000;
 
-// in-memory throttle (resets on restart — a light speed bump, not a ledger)
+// in-memory (resets on restart — a light speed bump, not a ledger)
 const lastAwardAt = new Map();
+const roundStartAt = new Map(); // playerId → when their current round started
+const START_TTL_MS = 2 * 60 * 60 * 1000; // a start older than this is stale
+
+quickQuizRouter.post('/start', requireAuth, (req, res) => {
+  roundStartAt.set(req.playerId, Date.now());
+  res.json({ ok: true });
+});
 
 // body: { results, boost, difficulty } — results = per-question right/wrong
 // (true/false) for the round, in order, so the combo can be scored here;
@@ -64,9 +77,18 @@ quickQuizRouter.post('/', requireAuth, async (req, res) => {
     req.legacyCorrect = correct;
   }
   const now = Date.now();
-  if (now - (lastAwardAt.get(req.playerId) ?? 0) < MIN_ROUND_MS) {
-    return res.status(429).json({ error: 'round submitted too soon' });
+  const startedAt = roundStartAt.get(req.playerId);
+  const answered = results ? results.length : req.legacyCorrect;
+  // how long this save still has to wait (0 = ok). Sent back as retryAfterMs
+  // so the client resends then instead of the coins being lost
+  // (see saveQuickQuiz in usePlayerSession)
+  const wait = startedAt && now - startedAt < START_TTL_MS
+    ? Math.max(0, startedAt + answered * MIN_MS_PER_ANSWER - now)
+    : Math.max(0, (lastAwardAt.get(req.playerId) ?? 0) + MIN_ROUND_MS - now);
+  if (wait > 0) {
+    return res.status(429).json({ error: 'round submitted too soon', retryAfterMs: wait });
   }
+  roundStartAt.delete(req.playerId); // one save per started round
   lastAwardAt.set(req.playerId, now);
 
   const base = results ? scoreRound(results, level) : req.legacyCorrect * level.perCorrect;

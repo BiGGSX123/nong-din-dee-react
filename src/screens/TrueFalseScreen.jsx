@@ -5,6 +5,8 @@ import ItemBar from '../components/ItemBar';
 import { TIME_BONUS_MS } from '../data/shopItems';
 import StarIcon from '../components/StarIcon';
 import Fireworks from '../components/Fireworks';
+import QuitConfirmModal from '../components/QuitConfirmModal';
+import { flyCoins } from '../lib/coinFly';
 import IntroModal from '../components/IntroModal';
 
 const ROUND_SIZE = TF_ROUND_SIZE;
@@ -42,8 +44,38 @@ const TITLES = ['สู้ๆ ลองใหม่อีกครั้ง!', '
 // streak counter, then a result card. Every finished round adds points to the
 // player's total (via onRoundFinished → App → server); it never touches map
 // progress. The best round score is kept on this device.
-export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {}, onUseItem }) {
+// fire behind the play card: a red tint layer, flame tongues along the bottom
+// and embers drifting up. Fixed random-looking layout (no Math.random in
+// render), only transform/opacity animate so it stays smooth on phones
+const FLAMES = [4, 14, 24, 33, 43, 52, 61, 70, 80, 90, 98].map((x, i) => ({ x, d: 0.55 + ((i * 37) % 7) / 10, s: 0.75 + ((i * 53) % 6) / 10, delay: -((i * 29) % 10) / 10 }));
+const EMBERS = [8, 19, 27, 38, 46, 55, 63, 71, 79, 88, 94, 13, 50, 84].map((x, i) => ({ x, d: 1.8 + ((i * 41) % 13) / 10, delay: -((i * 31) % 30) / 10, size: 3 + ((i * 7) % 4) }));
+function HeatFx({ heat }) {
+  return (
+    <div className={`tf-heat h${heat}`} aria-hidden="true">
+      <div className="tf-heat-tint t1" />
+      <div className="tf-heat-tint t2" />
+      <div className="tf-heat-tint t3" />
+      <div className="tf-flames">
+        {FLAMES.map((f, i) => <i key={i} style={{ left: `${f.x}%`, animationDuration: `${f.d}s`, animationDelay: `${f.delay}s`, '--s': f.s }} />)}
+      </div>
+      <div className="tf-embers">
+        {EMBERS.map((e, i) => <i key={i} style={{ left: `${e.x}%`, width: e.size, height: e.size, animationDuration: `${e.d}s`, animationDelay: `${e.delay}s` }} />)}
+      </div>
+    </div>
+  );
+}
+
+export default function TrueFalseScreen({ bank, onRoundStart, onRoundFinished, inventory = {}, onUseItem }) {
   const [phase, setPhase] = useState('intro'); // intro | play | done
+  // ‹ กลับ asks first (coins + used items are lost) and pauses the countdown meanwhile
+  const [confirmQuit, setConfirmQuit] = useState(false);
+  const [usedItems, setUsedItems] = useState([]);
+  const pausedMsRef = useRef(null);
+  // result screen: coins fly from the "+xx เหรียญสะสม" pill into the HUD once
+  // the pill has popped in (it appears ~1.3s after the result screen opens)
+  const earnedRef = useRef(null);
+  const doneAtRef = useRef(0);
+  const flownRef = useRef(false);
   // intro → play → done swap the whole view: start each one at the top
   useLayoutEffect(() => { document.querySelector('.screen')?.scrollTo(0, 0); }, [phase]);
   const [difficulty, setDifficulty] = useState('medium'); // picker selection — always opens on กลาง
@@ -67,6 +99,12 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
   const [newBest, setNewBest] = useState(false);
   // points this round added to the total: null = saving, number = done, 'error'
   const [earned, setEarned] = useState(null);
+  useEffect(() => {
+    if (phase !== 'done' || typeof earned !== 'number' || earned <= 0 || flownRef.current) return;
+    flownRef.current = true; // once per round (StrictMode runs effects twice in dev)
+    const wait = Math.max(0, doneAtRef.current + 1350 - performance.now());
+    flyCoins(earnedRef.current, { amount: earned, delayMs: wait });
+  }, [earned, phase]);
   const timerRef = useRef(null);
   const tickRef = useRef(null);
   const deadlineRef = useRef(0);
@@ -89,8 +127,9 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
     setRunMode(m);
     setLives(TF_LEVELS[m].lives || 0);
     setQuestions(makeRound(ROUND_SIZE, m, bank));
-    setIdx(0); setResults([]); setStreak(0); setBestStreak(0); setPicked(null); setNewBest(false); setNewComboRecord(false); setEarned(null); setBoostOn(false);
+    setIdx(0); setResults([]); setStreak(0); setBestStreak(0); setPicked(null); setNewBest(false); setNewComboRecord(false); setEarned(null); setBoostOn(false); setUsedItems([]); setConfirmQuit(false);
     setPhase('play');
+    onRoundStart?.(); // server times the round from here (anti-farming)
   }
 
   function clearTimers() {
@@ -114,6 +153,7 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
     if (answered || !onUseItem) return;
     onUseItem(itemId, 'tf').then((ok) => {
       if (!ok) return;
+      setUsedItems((u) => [...u, itemId]);
       playPowerUp();
       if (itemId === 'time') {
         armTimer(Math.max(0, deadlineRef.current - Date.now()) + TIME_BONUS_MS);
@@ -124,6 +164,8 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
 
   function answer(value) {
     if (answered) return;
+    // time stops here: the readout keeps the seconds that were left
+    setSecondsLeft(value === 'timeout' ? 0 : Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000)));
     clearTimers();
     setPicked(value);
     const ok = value === q.answer;
@@ -139,6 +181,25 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
       setStreak(0);
       if (level.survival) setLives((l) => l - 1); // a miss (or timeout) costs a heart
     }
+  }
+
+  // freeze the countdown while "ออกจริงไหม?" is up (after an answer nothing is
+  // running — the player moves on with ถัดไป — so there's nothing to pause)
+  function askQuit() {
+    if (!answered) {
+      pausedMsRef.current = Math.max(0, deadlineRef.current - Date.now());
+      clearTimers();
+    }
+    setConfirmQuit(true);
+  }
+  function keepPlaying() {
+    setConfirmQuit(false);
+    if (pausedMsRef.current != null) { armTimer(pausedMsRef.current); pausedMsRef.current = null; }
+  }
+  function quitRound() {
+    setConfirmQuit(false);
+    pausedMsRef.current = null;
+    setPhase('intro');
   }
 
   function next() {
@@ -163,6 +224,8 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
     setNewComboRecord(isComboRecord);
     if ((level.survival ? survivalStars(score) : starsFor(score)) >= 2) playHarvestPass(); else playHarvestFail();
     setPhase('done');
+    doneAtRef.current = performance.now();
+    flownRef.current = false;
     Promise.resolve(onRoundFinished?.(results, boostOn, mode))
       .then((pts) => setEarned(typeof pts === 'number' ? pts : 0))
       .catch(() => setEarned('error'));
@@ -277,7 +340,7 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
               ? <div className="tf-done-score"><b>{score}</b> ข้อ<span>ที่รอดได้</span></div>
               : <div className="tf-done-score"><b>{score}</b>/{questions.length}<span>ข้อที่ตอบถูก</span></div>}
           </div>
-          <div className={`tf-earned ${earned === 'error' ? 'error' : ''}`}>
+          <div ref={earnedRef} className={`tf-earned ${earned === 'error' ? 'error' : ''}`}>
             {earned === null && 'กำลังบันทึกเหรียญ...'}
             {typeof earned === 'number' && <><img src="/icons/shop/points.webp" alt="" />+{earned} เหรียญสะสม</>}
           </div>
@@ -312,12 +375,17 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
 
   if (!q) return null;
   const danger = !answered && secondsLeft <= 3;
+  // answer streak → the card heats up: 3 in a row warm orange, 5 red with
+  // flames, 8+ blazing. A miss resets the streak and it cools back to green
+  const heat = streak >= 8 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0;
   return (
-    <section className="tf-show">
+    <section className={`tf-show heat-${heat}`}>
+      <HeatFx heat={heat} />
+      {confirmQuit && <QuitConfirmModal title="ออกจากรอบนี้?" usedItems={usedItems} onStay={keepPlaying} onQuit={quitRound} />}
       <div className="tf-spot" aria-hidden="true" />
       <div className="tf-top">
         {/* same ‹ as the adventure quiz: leave the round (no coins) and go back to the menu */}
-        <button className="quiz-back-btn" type="button" onClick={() => setPhase('intro')} aria-label="กลับหน้าเลือกระดับ"><i aria-hidden="true">‹</i>กลับ</button>
+        <button className="quiz-back-btn" type="button" onClick={askQuit} aria-label="กลับหน้าเลือกระดับ"><i aria-hidden="true">‹</i>กลับ</button>
         {level.survival ? (
           <div className="tf-lives" aria-label={`เหลือ ${lives} หัวใจ · ถูก ${score} ข้อ`}>
             {Array.from({ length: level.lives }, (_, i) => <img key={i} className={`heart-ico ${i < lives ? 'on' : 'off'}`} src="/icons/shop/heart.webp" alt="" />)}
@@ -338,10 +406,10 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
       </div>
       <div className="tf-timer">
         <div className="tf-timer-track">
-          <div key={`${idx}-${bar.key}`} className={`tf-timer-bar ${answered ? 'stopped' : ''} ${danger ? 'danger' : ''}`} style={{ animationDuration: `${bar.ms}ms`, '--from': bar.from }} />
+          <div key={`${idx}-${bar.key}`} className={`tf-timer-bar ${answered ? 'stopped' : ''} ${danger ? 'danger' : ''}`} style={{ animationDuration: `${bar.ms}ms`, '--from': bar.from, animationPlayState: confirmQuit || answered ? 'paused' : 'running' }} />
         </div>
-        <span className={`tf-secs ${danger ? 'danger' : ''}`}>
-          {answered ? '—' : secondsLeft}
+        <span className={`tf-secs ${danger ? 'danger' : ''} ${answered ? 'stopped' : ''}`}>
+          {secondsLeft}
           {timeFlash > 0 && <i key={timeFlash} className="tf-secs-plus">+10</i>}
         </span>
       </div>
@@ -380,7 +448,7 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
         <button className="tf-start tf-next" type="button" onClick={next}>
           {(level.survival ? lives > 0 : idx + 1 < questions.length)
             ? 'ข้อต่อไป ›'
-            : <><img className="tf-ico btn" src="/icons/ui/trophy.webp" alt="" />{level.survival ? 'หมดหัวใจ — ดูผลคะแนน' : 'ดูผลคะแนน'}</>}
+            : (level.survival ? 'หมดหัวใจ — ดูผลคะแนน' : 'ดูผลคะแนน')}
         </button>
       )}
     </section>

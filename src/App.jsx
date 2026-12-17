@@ -47,7 +47,7 @@ export default function App() {
   const [config, reloadConfig, setConfigLocal, configError] = useGameConfig();
   const {
     player, serverProgress, loading: sessionLoading, isLoggedIn, saveProgress,
-    loginError, retryLogin, setHomeProvince, needsLogin, loginWithLine, saveQuickQuiz, buyItem, spendItem, buyCharacter, claimDailyBonus,
+    loginError, retryLogin, setHomeProvince, needsLogin, loginWithLine, saveQuickQuiz, startQuickQuiz, buyItem, spendItem, buyCharacter, claimDailyBonus,
   } = usePlayerSession();
   const isAdmin = player?.role === 'admin';
 
@@ -595,7 +595,7 @@ export default function App() {
   } else if (screen === 'knowledge') {
     content = <KnowledgeScreen levels={levels} levelStatus={levelStatus} />;
   } else if (screen === 'true-false') {
-    content = <TrueFalseScreen bank={config?.tfBank} onRoundFinished={handleQuickQuizRound} inventory={inventory} onUseItem={handleUseItem} />;
+    content = <TrueFalseScreen bank={config?.tfBank} onRoundStart={startQuickQuiz} onRoundFinished={handleQuickQuizRound} inventory={inventory} onUseItem={handleUseItem} />;
   } else if (screen === 'profile') {
     content = (
       <ProfileScreen

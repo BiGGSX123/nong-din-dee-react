@@ -148,7 +148,7 @@ export default function RankingScreen({ player, isLoggedIn, points, completedCou
           <strong className={isLoggedIn ? '' : 'off'}>+{isLoggedIn ? dividend.toLocaleString() : 0}</strong>
         </div>
         <div className={`income-row char-row ${characterCount ? (claimedToday ? 'claimed' : 'pending') : ''}`}>
-          <img src="/characters/soil-doctor.webp" alt="" />
+          <img src="/characters/sage.webp" alt="" />
           <div className="income-text">
             <b>ตัวละครพิเศษ ({characterCount}/{CHARACTERS.length})</b>
             {characterCount === 0 ? (

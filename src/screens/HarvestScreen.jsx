@@ -3,6 +3,7 @@ import { cropById, soilById } from '../data/content';
 import StarIcon from '../components/StarIcon';
 import Fireworks from '../components/Fireworks';
 import { playHarvestPass, playHarvestFail, playStarLand } from '../lib/sound';
+import { flyCoins } from '../lib/coinFly';
 
 // result stars slam down one after another; these drive both the CSS
 // animation-delay and the matching "ding" so sound and motion stay in sync
@@ -14,6 +15,16 @@ export default function HarvestScreen({ level, levelNumber, score, lastPoints, b
   const stageRef = useRef(null);
   const islandRef = useRef(null);
   const cropImgRef = useRef(null);
+  // coins fly from the "+xx เหรียญสะสม" pill into the HUD after it pops in
+  const earnedRef = useRef(null);
+  const gainedCoins = breakdown?.gained ?? lastPoints;
+  const flownRef = useRef(false); // once per result (StrictMode runs effects twice in dev)
+  useEffect(() => {
+    if (flownRef.current || gainedCoins <= 0) return;
+    flownRef.current = true;
+    flyCoins(earnedRef.current, { amount: gainedCoins, delayMs: 1000 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // the province's crop (its 2+-star sticker) grows on the island only from
   // 2 stars — fresh at 3, a little wilted at 2; 1 star shows just the soil
@@ -112,7 +123,8 @@ export default function HarvestScreen({ level, levelNumber, score, lastPoints, b
         const prevBest = breakdown?.prevBest ?? null;
         return (
           <>
-            <div className={`points-earned ${gained === 0 ? 'zero' : ''}`}>+{gained}<span>เหรียญสะสมที่ได้</span></div>
+            {/* same coin pill as the ถูก หรือ ผิด result */}
+            <div className="harvest-earned"><span ref={earnedRef} className={`tf-earned ${gained === 0 ? 'zero' : ''}`}><img src="/icons/shop/points.webp" alt="" />+{gained} เหรียญสะสม</span></div>
             {prevBest != null && (gained > 0
               ? <div className="best-note up">ทำลายสถิติเดิม <b>{prevBest}</b> → <b>{lastPoints}</b> ได้เหรียญเพิ่ม +{gained}</div>
               : <div className="best-note">ยังไม่เกินสถิติเดิม <b>{prevBest}</b> เหรียญ <br/>ต้องทำคะแนนให้สูงกว่าสถิติถึงจะได้เหรียญเพิ่ม</div>)}

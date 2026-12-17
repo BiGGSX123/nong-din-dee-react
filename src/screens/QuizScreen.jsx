@@ -3,6 +3,7 @@ import { cropById } from '../data/content';
 import { playCorrect, playWrong, playPowerUp } from '../lib/sound';
 import ItemBar from '../components/ItemBar';
 import { TIME_BONUS_MS } from '../data/shopItems';
+import QuitConfirmModal from '../components/QuitConfirmModal';
 
 const QUIZ_TIME_MS = 30000; // 30s per question on map levels
 
@@ -23,6 +24,11 @@ export default function QuizScreen({ level, levelNumber, soil, step, correctSoFa
   const [eliminated, setEliminated] = useState([]);
   const [boostOn, setBoostOn] = useState(false);
   const [timeFlash, setTimeFlash] = useState(0);
+  // ‹ กลับ asks first (coins + used items are lost) and pauses the round meanwhile
+  const [confirmQuit, setConfirmQuit] = useState(false);
+  const [usedItems, setUsedItems] = useState([]);
+  const pauseRef = useRef(null); // { remaining, at } while the popup is open
+  const pendingAdvanceRef = useRef(null); // the step-complete call waiting after an answer
   const deadlineRef = useRef(0);
   const startedAtRef = useRef(0); // when this question appeared (speed bonus)
 
@@ -100,8 +106,12 @@ export default function QuizScreen({ level, levelNumber, soil, step, correctSoFa
 
   // idx = the choice's ORIGINAL index (-1 on timeout)
   function handleAnswer(idx, wasTimedOut) {
+    // time stops here: bar and seconds hold what was left when answering
+    const left = wasTimedOut ? 0 : Math.max(0, deadlineRef.current - Date.now());
     clearTimers();
+    setBarFrom(left / QUIZ_TIME_MS);
     setBarAnimating(false);
+    setSecondsLeft(Math.ceil(left / 1000));
 
     const isCorrect = !wasTimedOut && idx === question?.answer;
     setAnsweredIdx(idx);
@@ -110,9 +120,33 @@ export default function QuizScreen({ level, levelNumber, soil, step, correctSoFa
     if (isCorrect) playCorrect(); else playWrong();
 
     const usedMs = Date.now() - startedAtRef.current; // answer time, before the feedback pause
-    advanceRef.current = setTimeout(() => {
-      onStepComplete(isCorrect, usedMs);
-    }, 1100);
+    pendingAdvanceRef.current = () => { pendingAdvanceRef.current = null; onStepComplete(isCorrect, usedMs); };
+    advanceRef.current = setTimeout(() => pendingAdvanceRef.current?.(), 1100);
+  }
+
+  // freeze the countdown (or the post-answer pause) while "ออกจริงไหม?" is up
+  function askQuit() {
+    if (answered) {
+      clearTimeout(advanceRef.current);
+    } else {
+      const remaining = Math.max(0, deadlineRef.current - Date.now());
+      clearTimers();
+      setBarFrom(remaining / QUIZ_TIME_MS); // bar holds where it is
+      setBarAnimating(false);
+      pauseRef.current = { remaining, at: Date.now() };
+    }
+    setConfirmQuit(true);
+  }
+  function keepPlaying() {
+    setConfirmQuit(false);
+    if (answered) {
+      advanceRef.current = setTimeout(() => pendingAdvanceRef.current?.(), 500);
+    } else if (pauseRef.current) {
+      // time spent in the popup doesn't count against the speed bonus
+      startedAtRef.current += Date.now() - pauseRef.current.at;
+      armTimer(pauseRef.current.remaining);
+      pauseRef.current = null;
+    }
   }
 
   // hide ⌈half⌉ of this question's wrong choices (never the right one) —
@@ -126,7 +160,9 @@ export default function QuizScreen({ level, levelNumber, soil, step, correctSoFa
   function applyItem(itemId) {
     if (answered || !onUseItem) return;
     onUseItem(itemId, 'map').then((ok) => {
-      if (!ok || answeredIdx !== null) return;
+      if (!ok) return;
+      setUsedItems((u) => [...u, itemId]);
+      if (answeredIdx !== null) return;
       playPowerUp();
       if (itemId === 'time') {
         armTimer(Math.max(0, deadlineRef.current - Date.now()) + TIME_BONUS_MS);
@@ -143,9 +179,10 @@ export default function QuizScreen({ level, levelNumber, soil, step, correctSoFa
   const crop = correctNow >= 2 && level.cropId ? cropById(level.cropId) : null;
   return (
     <section className="tf-show quiz-show">
+      {confirmQuit && <QuitConfirmModal title="ออกจากด่านนี้?" usedItems={usedItems} onStay={keepPlaying} onQuit={onBack} />}
       <div className="tf-spot" aria-hidden="true" />
       <div className="quiz-header">
-        <button className="quiz-back-btn" type="button" onClick={onBack} aria-label="กลับหน้าผจญภัย"><i aria-hidden="true">‹</i>กลับ</button>
+        <button className="quiz-back-btn" type="button" onClick={askQuit} aria-label="กลับหน้าผจญภัย"><i aria-hidden="true">‹</i>กลับ</button>
         <h1>ด่านที่ {levelNumber} · {level.province}</h1>
         {boostOn && <span className="boost-badge">✨ x2</span>}
       </div>
@@ -159,8 +196,8 @@ export default function QuizScreen({ level, levelNumber, soil, step, correctSoFa
             }}
           />
         </div>
-        <span className={`tf-secs ${danger ? 'danger' : ''}`}>
-          {answered ? '—' : secondsLeft}
+        <span className={`tf-secs ${danger ? 'danger' : ''} ${answered ? 'stopped' : ''}`}>
+          {secondsLeft}
           {timeFlash > 0 && <i key={timeFlash} className="tf-secs-plus">+10</i>}
         </span>
       </div>
