@@ -317,7 +317,7 @@ export default function TrueFalseScreen({ bank, onRoundFinished, inventory = {},
       <div className="tf-spot" aria-hidden="true" />
       <div className="tf-top">
         {/* same ‹ as the adventure quiz: leave the round (no coins) and go back to the menu */}
-        <button className="quiz-back-btn" type="button" onClick={() => setPhase('intro')} aria-label="กลับหน้าเลือกระดับ">‹</button>
+        <button className="quiz-back-btn" type="button" onClick={() => setPhase('intro')} aria-label="กลับหน้าเลือกระดับ"><i aria-hidden="true">‹</i>กลับ</button>
         {level.survival ? (
           <div className="tf-lives" aria-label={`เหลือ ${lives} หัวใจ · ถูก ${score} ข้อ`}>
             {Array.from({ length: level.lives }, (_, i) => <img key={i} className={`heart-ico ${i < lives ? 'on' : 'off'}`} src="/icons/shop/heart.webp" alt="" />)}

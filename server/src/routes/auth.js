@@ -38,5 +38,8 @@ authRouter.get('/me', requireAuth, async (req, res) => {
     include: { progress: { orderBy: { levelIndex: 'asc' } } },
   });
   if (!player) return res.status(404).json({ error: 'player not found' });
+  // rolling 30 days: every visit pushes the expiry out again, so regular
+  // players stay logged in and only someone away 30+ days logs in again
+  issueSession(res, player);
   res.json({ player });
 });

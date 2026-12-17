@@ -18,6 +18,12 @@
     <link rel="preload" as="image" href="/bg/map-bg.webp" type="image/webp" />
     <!-- game data: start downloading right away instead of after the script has loaded -->
     <link rel="preload" as="fetch" href="/api/admin/config" crossorigin="use-credentials" />
+    <!-- game font straight from the page head (was an @import inside the CSS,
+         which only starts after the CSS downloads) so the logo and text show in
+         Kanit sooner on slow phones -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;800;900&display=swap" />
   </head>
   <body>
     <div id="root"></div>

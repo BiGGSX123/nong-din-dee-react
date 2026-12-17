@@ -129,7 +129,7 @@ export default function RankingScreen({ player, isLoggedIn, points, completedCou
             <div><b>{totalStars}<small>/{totalLevels * 3}</small></b><span>ดาวที่เก็บได้</span></div>
           </div>
           <div className="hero-tile">
-            <img src="/characters/drone.webp" alt="" />
+            <img src="/characters/sage.webp" alt="" />
             <div><b>{characterCount}<small>/{CHARACTERS.length}</small></b><span>ตัวละครพิเศษ</span></div>
           </div>
         </div>

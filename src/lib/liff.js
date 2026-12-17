@@ -66,9 +66,24 @@ export async function initLiffAndGetIdToken() {
   return idToken;
 }
 
-// the login button: redirect to LINE's login page (comes back to this page)
+// the game's LIFF link. Opened from inside LINE it runs in the LIFF browser,
+// where the player is already logged in — no login page, no redirect back
+export const LIFF_URL = `https://liff.line.me/${import.meta.env.VITE_LIFF_ID}`;
+
+// LINE's ordinary in-app browser (a plain link tapped in a chat), as opposed
+// to the LIFF browser. There liff.login() bounces the player out to Chrome
+// ("liffIsEscapedFromApp") and the page left behind in LINE hangs until our
+// 15s timeout — seen on Android in the server logs. Sending them to the LIFF
+// link instead keeps them inside LINE and logs them in automatically
+export function inLinePlainBrowser(liff) {
+  return /\bLine\//i.test(navigator.userAgent) && !(liff?.isInClient?.());
+}
+
+// the login button: redirect to LINE's login page (comes back to this page) —
+// or, inside LINE's plain in-app browser, reopen the game through its LIFF link
 export async function startLiffLogin() {
   const liff = await withTimeout(getLiff(), 15000, 'liff-init');
+  if (inLinePlainBrowser(liff)) { window.location.href = LIFF_URL; return; }
   liff.login(); // redirects; execution stops here for this page load
 }
 
@@ -81,6 +96,7 @@ export async function forceLiffLogin() {
   // logout first — see the comment in initLiffAndGetIdToken(): if LIFF still
   // considers the session logged in, login() alone does nothing and the
   // caller would keep getting the same stale/expired ID token back.
+  if (inLinePlainBrowser(liff)) { window.location.href = LIFF_URL; return; }
   if (liff.isLoggedIn()) liff.logout();
   liff.login(); // redirects; execution stops here for this page load
 }

@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, reportClientIssue } from '../lib/api';
-import { isLiffEnabled, initLiffAndGetIdToken, forceLiffLogin, startLiffLogin, withTimeout } from '../lib/liff';
+import { isLiffEnabled, initLiffAndGetIdToken, forceLiffLogin, startLiffLogin, withTimeout, LIFF_URL } from '../lib/liff';
 
 // how long LINE's own startup (liff.init + token) may take before we give up
 // and show an error with a retry button instead of spinning forever
 const LIFF_TIMEOUT_MS = 15000;
+// how long the remembered-session check may take before falling back to LINE
+const SESSION_CHECK_TIMEOUT_MS = 8000;
 
 // guest mode (no VITE_LIFF_ID configured): player stays null, nothing is
 // persisted server-side, and the app behaves exactly like the old
 // localStorage-only demo — this is the current default until LINE Login
 // credentials are supplied.
 const RETRY_FLAG_KEY = 'ndd_liff_login_retried';
+const IN_LINE_APP = typeof navigator !== 'undefined' && /\bLine\//i.test(navigator.userAgent);
 
 export function usePlayerSession() {
   const [player, setPlayer] = useState(null);
@@ -27,6 +30,25 @@ export function usePlayerSession() {
     let redirecting = false; // bouncing to LINE: keep the loading screen up
     let stage = 'liff-init';
     (async () => {
+      // remembered login first: the server's 30-day session cookie. LINE's own
+      // ID token only lasts about an hour, so going through LIFF every time
+      // made players outside the LINE app press "เข้าสู่ระบบด้วย LINE" again on
+      // almost every visit. Skipped when coming back from LINE's login page —
+      // that visit has to finish the LINE login (maybe as another account)
+      const returningFromLine = /[?&](code|liff\.state)=/.test(window.location.search);
+      if (!returningFromLine) {
+        try {
+          const { player: remembered } = await withTimeout(api.me(), SESSION_CHECK_TIMEOUT_MS, 'session');
+          if (cancelled) return;
+          setPlayer(remembered);
+          setServerProgress(remembered.progress || []);
+          setLoading(false);
+          return;
+        } catch {
+          // no / expired session (or server slow) → normal LINE login below
+          if (cancelled) return;
+        }
+      }
       try {
         const idToken = await withTimeout(initLiffAndGetIdToken(), LIFF_TIMEOUT_MS, 'liff-init');
         if (cancelled) return;
@@ -44,6 +66,12 @@ export function usePlayerSession() {
         // a timeout means the network can't reach LINE / our server — bouncing
         // back to LINE won't fix that, so go straight to the error + retry
         if (e?.timeout) {
+          // back from LINE's login page inside LINE's own browser, and LINE
+          // went off to Chrome instead of finishing here (see liff.js)
+          if (stage === 'liff-init' && returningFromLine && IN_LINE_APP) {
+            setLoginError('LINE เปิดเกมต่อในเบราว์เซอร์ (Chrome) แล้ว เล่นต่อที่นั่นได้เลย หรือกดปุ่มด้านล่างเพื่อเล่นในแอป LINE');
+            return;
+          }
           setLoginError(stage === 'server-login'
             ? 'เชื่อมต่อเซิร์ฟเวอร์เกมช้าเกินไป ลองใหม่อีกครั้ง หรือเปลี่ยนเครือข่าย (Wi-Fi / เน็ตมือถือ)'
             : 'เชื่อมต่อ LINE ช้าเกินไป ลองใหม่อีกครั้ง หรือเปลี่ยนเครือข่าย (Wi-Fi / เน็ตมือถือ)');
@@ -84,6 +112,9 @@ export function usePlayerSession() {
 
   const retryLogin = useCallback(() => {
     try { sessionStorage.removeItem(RETRY_FLAG_KEY); } catch { /* storage unavailable */ }
+    // inside LINE: retry through the LIFF link (auto-login, no bounce to
+    // Chrome); reloading would just repeat the same stuck login page
+    if (IN_LINE_APP) { window.location.href = LIFF_URL; return; }
     window.location.reload();
   }, []);
 

@@ -2,6 +2,9 @@
 // its ribbon is left blank) with a big "LDD" lettered on the ribbon, then the
 // two-tone "SOIL QUEST" wordmark and the "77 จังหวัด" badge. All lettering is
 // vector text: crisp at any size and always spelled right.
+// textLength pins each line to its Kanit width, so a phone that hasn't loaded
+// Kanit yet (fallback font is wider) squeezes the letters instead of letting
+// them spill over the ribbon and get clipped ("OIL QUES").
 
 // thick game-title look: dark outer outline → white sticker edge → fill
 const OUTLINE = [
@@ -23,7 +26,7 @@ export default function GameLogo({ className = '', rays = false }) {
           </defs>
           {[...OUTLINE, { key: 'fill' }].map((l) => (
             <text key={l.key} className="game-logo-ldd" fill={l.stroke || 'url(#logoLddFill)'} stroke={l.stroke || 'none'} strokeWidth={l.strokeWidth || 0} strokeLinejoin="round">
-              <textPath href="#logoTitleArc" startOffset="50%" textAnchor="middle">LDD</textPath>
+              <textPath href="#logoTitleArc" startOffset="50%" textAnchor="middle" textLength="277" lengthAdjust="spacingAndGlyphs">LDD</textPath>
             </text>
           ))}
         </svg>
@@ -52,7 +55,7 @@ export default function GameLogo({ className = '', rays = false }) {
         {[...OUTLINE, { key: 'fill' }].map((l) => (
           <text key={l.key} className="game-logo-wordtext"
             fill={l.stroke || undefined} stroke={l.stroke || 'none'} strokeWidth={l.strokeWidth ? l.strokeWidth * 1.1 : 0} strokeLinejoin="round">
-            <textPath href="#logoWordArc" startOffset="50%" textAnchor="middle">
+            <textPath href="#logoWordArc" startOffset="50%" textAnchor="middle" textLength="554" lengthAdjust="spacingAndGlyphs">
               <tspan fill={l.stroke ? undefined : 'url(#logoSoilFill)'}>SOIL</tspan>
               <tspan dx="22" fill={l.stroke ? undefined : 'url(#logoQuestFill)'}>QUEST</tspan>
             </textPath>
