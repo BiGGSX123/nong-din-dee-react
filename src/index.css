@@ -1357,7 +1357,7 @@ button.tf-btn:not(:disabled):active { transform: translateY(6px); }
 /* ---------- map-level quiz on the same game-show stage (QuizScreen.jsx) ---------- */
 .quiz-show { padding-top: 12px; }
 .quiz-show .quiz-header h1 { color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.3); font-size: calc(18px * var(--text-scale)); }
-.quiz-show .quiz-back-btn { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.3); color: #fff; box-shadow: none; }
+.quiz-show .quiz-back-btn, .tf-show .quiz-back-btn { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.3); color: #fff; box-shadow: none; }
 .quiz-show .tf-timer { margin: 8px 0 14px; }
 .quiz-show .quiz-timer-bar { border-radius: 999px; box-shadow: inset 0 2px 0 rgba(255,255,255,0.4); background: linear-gradient(180deg, #9BE86A, #4CB83A); }
 .quiz-show .quiz-timer-bar.warn { background: linear-gradient(180deg, #FFD36B, #F2A21B); }
